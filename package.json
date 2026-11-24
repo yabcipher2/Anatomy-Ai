@@ -1,0 +1,27 @@
+{
+  "name": "anatomy-ai",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test-postgres": "node test-postgres.js"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^7.0.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "@tanstack/react-query": "^5.108.0",
+    "axios": "^1.21.1",
+    "lucide-react": "^1.76.0",
+    "react-hook-form": "^7.92.0",
+    "react-router-dom": "^7.18.6",
+    "recharts": "^3.11.0",
+    "tailwindcss": "^4.3.5",
+    "zod": "^4.6.7",
+    "zustand": "^5.1.0",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "eslint": "^10.15.0",
+    "prettier": "^3.10.1"
+  }
+}

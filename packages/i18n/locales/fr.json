@@ -1,0 +1,46 @@
+{
+  "common": {
+    "welcome": "Bienvenue",
+    "login": "Connexion",
+    "register": "S'inscrire",
+    "logout": "Déconnexion",
+    "email": "E-mail",
+    "password": "Mot de passe",
+    "fullName": "Nom complet",
+    "language": "Langue",
+    "submit": "Soumettre",
+    "cancel": "Annuler",
+    "save": "Enregistrer",
+    "delete": "Supprimer",
+    "edit": "Modifier",
+    "loading": "Chargement...",
+    "error": "Erreur",
+    "success": "Succès"
+  },
+  "nav": {
+    "home": "Accueil",
+    "dashboard": "Tableau de bord",
+    "library": "Bibliothèque d'anatomie",
+    "progress": "Mes progrès",
+    "profile": "Profil",
+    "settings": "Paramètres"
+  },
+  "auth": {
+    "loginTitle": "Se connecter",
+    "registerTitle": "Créer un compte",
+    "loginSubtitle": "Bienvenue! Veuillez vous connecter pour continuer.",
+    "registerSubtitle": "Rejoignez Anatomy AI pour commencer à apprendre.",
+    "forgotPassword": "Mot de passe oublié?",
+    "noAccount": "Vous n'avez pas de compte?",
+    "hasAccount": "Vous avez déjà un compte?",
+    "registerSuccess": "Inscription réussie!",
+    "loginSuccess": "Connexion réussie!",
+    "invalidCredentials": "E-mail ou mot de passe invalide"
+  },
+  "landing": {
+    "title": "Maîtrisez l'anatomie humaine avec l'IA",
+    "subtitle": "Apprenez l'anatomie de manière interactive avec l'IA",
+    "cta": "Commencer",
+    "learnMore": "En savoir plus"
+  }
+}

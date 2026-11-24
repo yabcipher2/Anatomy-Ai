@@ -1,0 +1,46 @@
+{
+  "common": {
+    "welcome": "Baga nagaan dhuftan",
+    "login": "Seeni",
+    "register": "Galmaa'i",
+    "logout": "Ba'i",
+    "email": "Iimeelii",
+    "password": "Jecha icciitii",
+    "fullName": "Maqaa guutuu",
+    "language": "Afaan",
+    "submit": "Ergi",
+    "cancel": "Dhiisi",
+    "save": "Olkaa'i",
+    "delete": "Haqi",
+    "edit": "Sirreessi",
+    "loading": "Fe'aa jira...",
+    "error": "Dogoggora",
+    "success": "Milkaa'ina"
+  },
+  "nav": {
+    "home": "Mana",
+    "dashboard": "Gabatee",
+    "library": "Mana kitaabaa qaamaa",
+    "progress": "Guddinaa koo",
+    "profile": "Ibsa dhuunfaa",
+    "settings": "Qindaa'ina"
+  },
+  "auth": {
+    "loginTitle": "Seeni",
+    "registerTitle": "Akkaawuntii uumi",
+    "loginSubtitle": "Baga nagaan dhuftan! Itti fufuuf seenaa.",
+    "registerSubtitle": "Baruuf Anatomy AI waliin makamaa.",
+    "forgotPassword": "Jecha icciitii dagatte?",
+    "noAccount": "Akkaawuntii hin qabdu?",
+    "hasAccount": "Akkaawuntii duraan qabdaa?",
+    "registerSuccess": "Galmaan milkaa'e!",
+    "loginSuccess": "Seenaan milkaa'e!",
+    "invalidCredentials": "Iimeelii ykn jecha icciitii sirrii miti"
+  },
+  "landing": {
+    "title": "Qaamaa Namaa AI'n baraadhaa",
+    "subtitle": "Qaamaa namaa AI waliin baraadhaa",
+    "cta": "Jalqabi",
+    "learnMore": "Dabalata beeki"
+  }
+}

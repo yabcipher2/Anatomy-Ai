@@ -1,0 +1,46 @@
+{
+  "common": {
+    "welcome": "مرحباً",
+    "login": "تسجيل الدخول",
+    "register": "التسجيل",
+    "logout": "تسجيل الخروج",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "fullName": "الاسم الكامل",
+    "language": "اللغة",
+    "submit": "إرسال",
+    "cancel": "إلغاء",
+    "save": "حفظ",
+    "delete": "حذف",
+    "edit": "تعديل",
+    "loading": "جاري التحميل...",
+    "error": "خطأ",
+    "success": "نجح"
+  },
+  "nav": {
+    "home": "الرئيسية",
+    "dashboard": "لوحة التحكم",
+    "library": "مكتبة التشريح",
+    "progress": "تقدمي",
+    "profile": "الملف الشخصي",
+    "settings": "الإعدادات"
+  },
+  "auth": {
+    "loginTitle": "تسجيل الدخول",
+    "registerTitle": "إنشاء حساب",
+    "loginSubtitle": "مرحباً بعودتك! يرجى تسجيل الدخول للمتابعة.",
+    "registerSubtitle": "انضم إلى Anatomy AI لبدء التعلم.",
+    "forgotPassword": "نسيت كلمة المرور؟",
+    "noAccount": "ليس لديك حساب؟",
+    "hasAccount": "لديك حساب بالفعل؟",
+    "registerSuccess": "تم التسجيل بنجاح!",
+    "loginSuccess": "تم تسجيل الدخول بنجاح!",
+    "invalidCredentials": "البريد الإلكتروني أو كلمة المرور غير صحيحة"
+  },
+  "landing": {
+    "title": "أتقن تشريح جسم الإنسان بالذكاء الاصطناعي",
+    "subtitle": "تعلم التشريح بشكل تفاعلي باستخدام الذكاء الاصطناعي",
+    "cta": "ابدأ الآن",
+    "learnMore": "معرفة المزيد"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "name": "@anatomy-ai/i18n",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "index.ts",
+  "dependencies": {
+    "i18next": "^25.0.0",
+    "react-i18next": "^14.0.0"
+  }
+}
+

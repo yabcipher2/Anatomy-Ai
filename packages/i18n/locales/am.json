@@ -1,0 +1,46 @@
+{
+  "common": {
+    "welcome": "እንኳን ደህና መጡ",
+    "login": "ግባ",
+    "register": "ይመዝገቡ",
+    "logout": "ውጣ",
+    "email": "ኢሜይል",
+    "password": "የይለፍ ቃል",
+    "fullName": "ሙሉ ስም",
+    "language": "ቋንቋ",
+    "submit": "ያስገቡ",
+    "cancel": "ሰርዝ",
+    "save": "አስቀምጥ",
+    "delete": "ሰርዝ",
+    "edit": "አስተካክል",
+    "loading": "በመጫን ላይ...",
+    "error": "ስህተት",
+    "success": "ተሳክቷል"
+  },
+  "nav": {
+    "home": "መነሻ",
+    "dashboard": "ዳሽቦርድ",
+    "library": "የአካል ክፍሎች ቤተ-መጻህፍት",
+    "progress": "እድገቴ",
+    "profile": "መገለጫ",
+    "settings": "ቅንብሮች"
+  },
+  "auth": {
+    "loginTitle": "ግባ",
+    "registerTitle": "መለያ ይፍጠሩ",
+    "loginSubtitle": "እንኳን ደህና መጡ! እባክዎን ለመቀጠል ይግቡ።",
+    "registerSubtitle": "ትምህርትን ለመጀመር በ Anatomy AI ይቀላቀሉ።",
+    "forgotPassword": "የይለፍ ቃል ረሳህ?",
+    "noAccount": "መለያ የለዎትም?",
+    "hasAccount": "ቀድሞውኑ መለያ አለዎት?",
+    "registerSuccess": "ምዝገባ ተሳክቷል!",
+    "loginSuccess": "መግባት ተሳክቷል!",
+    "invalidCredentials": "ልክ ያልሆነ ኢሜይል ወይም የይለፍ ቃል"
+  },
+  "landing": {
+    "title": "የሰው አካል ክፍሎችን በ AI ይማሩ",
+    "subtitle": "በ AI ተጠቅመው አካላዊ ክፍሎችን በመስተጋብር ይማሩ",
+    "cta": "ይጀምሩ",
+    "learnMore": "ተጨማሪ ይወቁ"
+  }
+}

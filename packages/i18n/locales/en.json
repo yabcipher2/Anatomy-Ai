@@ -1,0 +1,46 @@
+{
+  "common": {
+    "welcome": "Welcome",
+    "login": "Login",
+    "register": "Register",
+    "logout": "Logout",
+    "email": "Email",
+    "password": "Password",
+    "fullName": "Full Name",
+    "language": "Language",
+    "submit": "Submit",
+    "cancel": "Cancel",
+    "save": "Save",
+    "delete": "Delete",
+    "edit": "Edit",
+    "loading": "Loading...",
+    "error": "Error",
+    "success": "Success"
+  },
+  "nav": {
+    "home": "Home",
+    "dashboard": "Dashboard",
+    "library": "Anatomy Library",
+    "progress": "My Progress",
+    "profile": "Profile",
+    "settings": "Settings"
+  },
+  "auth": {
+    "loginTitle": "Sign In",
+    "registerTitle": "Create Account",
+    "loginSubtitle": "Welcome back! Please login to continue.",
+    "registerSubtitle": "Join Anatomy AI to start learning.",
+    "forgotPassword": "Forgot password?",
+    "noAccount": "Don't have an account?",
+    "hasAccount": "Already have an account?",
+    "registerSuccess": "Registration successful!",
+    "loginSuccess": "Login successful!",
+    "invalidCredentials": "Invalid email or password"
+  },
+  "landing": {
+    "title": "Master Human Anatomy with AI",
+    "subtitle": "Learn anatomy interactively with AI-powered tutoring, quizzes, and progress tracking",
+    "cta": "Get Started",
+    "learnMore": "Learn More"
+  }
+}

@@ -1,0 +1,515 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================
+// ENUMS (All types)
+// ============================================
+
+enum UserRole {
+  STUDENT
+  ADMIN
+  SUPER_ADMIN
+}
+
+enum DifficultyLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+}
+
+enum CompletionStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ScaleLevel {
+  WHOLE_BODY
+  BODY_SYSTEM
+  ORGAN
+  STRUCTURE
+  TISSUE
+  CELL
+  ORGANELLE
+}
+
+enum ContentStatus {
+  DRAFT
+  REVIEW
+  APPROVED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum QualityLevel {
+  ULTRA
+  HIGH
+  MEDIUM
+  LOW
+  MINIMAL
+}
+
+enum AssetType {
+  MODEL_3D
+  ANIMATION_3D
+  TEXTURE
+  LOTTIE
+  IMAGE
+  VIDEO
+  DIAGRAM
+}
+
+enum AnimationType {
+  LOOP
+  SEQUENCE
+  INTERACTIVE
+  PROCEDURAL
+}
+
+// ============================================
+// STAGE 1 MODELS (PRESERVED)
+// ============================================
+
+model User {
+  id                String    @id @default(cuid())
+  fullName          String
+  email             String    @unique
+  passwordHash      String
+  role              UserRole  @default(STUDENT)
+  preferredLanguage String    @default("en")
+  profileImage      String?
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  learningProgress      LearningProgress[]
+  explorationSessions   ExplorationSession[]
+  preferredQuality      QualityLevel @default(MEDIUM)
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+model AnatomySystem {
+  id          String   @id @default(cuid())
+  name        String   @unique
+  slug        String   @unique
+  description String?
+  iconName    String?
+  sortOrder   Int      @default(0)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  topics              AnatomyTopic[]
+  structures          AnatomicalStructure[]
+  cameraPresets       CameraPreset[]
+  systemAssets        SystemAsset[]
+
+  @@index([slug])
+  @@index([isActive])
+  @@map("anatomy_systems")
+}
+
+model AnatomyTopic {
+  id                    String          @id @default(cuid())
+  systemId              String
+  title                 String
+  slug                  String          @unique
+  description           Json?
+  content               Json?
+  difficulty            DifficultyLevel @default(BEGINNER)
+  imageUrl              String?
+  videoUrl              String?
+  sortOrder             Int             @default(0)
+  isActive              Boolean         @default(true)
+  
+  structureId           String?
+  has3DContent          Boolean         @default(false)
+  hasAnimation          Boolean         @default(false)
+  recommendedScaleLevel ScaleLevel?
+  
+  contentStatus         ContentStatus   @default(DRAFT)
+  reviewedBy            String?
+  reviewedAt            DateTime?
+  publishedAt           DateTime?
+  
+  createdAt             DateTime        @default(now())
+  updatedAt             DateTime        @updatedAt
+
+  system                AnatomySystem   @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  structure             AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: SetNull)
+  learningProgress      LearningProgress[]
+  topicAssets           TopicAsset[]
+  animations            Animation[]
+
+  @@index([systemId])
+  @@index([slug])
+  @@index([difficulty])
+  @@index([isActive])
+  @@index([contentStatus])
+  @@index([structureId])
+  @@map("anatomy_topics")
+}
+
+model LearningProgress {
+  id                 String           @id @default(cuid())
+  userId             String
+  topicId            String
+  completionStatus   CompletionStatus @default(NOT_STARTED)
+  progressPercentage Int              @default(0)
+  lastAccessedAt     DateTime         @default(now())
+  completedAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic AnatomyTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+  @@index([userId])
+  @@index([topicId])
+  @@index([completionStatus])
+  @@map("learning_progress")
+}
+
+// ============================================
+// NEW STAGE 2 MODELS
+// ============================================
+
+model AnatomicalStructure {
+  id                String              @id @default(cuid())
+  name              String
+  slug              String              @unique
+  scientificName    String?
+  commonName        String?
+  
+  systemId          String?
+  system            AnatomySystem?      @relation(fields: [systemId], references: [id], onDelete: SetNull)
+  
+  parentId          String?
+  parent            AnatomicalStructure? @relation("StructureHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children          AnatomicalStructure[] @relation("StructureHierarchy")
+  
+  scaleLevel        ScaleLevel          @default(STRUCTURE)
+  
+  description       Json?
+  function          Json?
+  clinicalRelevance Json?
+  
+  defaultColor      String              @default("#808080")
+  opacity           Float               @default(1.0)
+  
+  isInteractive     Boolean             @default(true)
+  isSelectable      Boolean             @default(true)
+  hasLabels         Boolean             @default(true)
+  
+  contentStatus     ContentStatus       @default(DRAFT)
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  publishedAt       DateTime?
+  scientificSource  String?
+  
+  sortOrder         Int                 @default(0)
+  isActive          Boolean             @default(true)
+  deletedAt         DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  structureAssets   StructureAsset[]
+  labels            Label[]
+  animations        Animation[]
+  topics            AnatomyTopic[]
+  cameraPresets     CameraPreset[]
+
+  @@index([systemId])
+  @@index([scaleLevel])
+  @@index([parentId])
+  @@index([slug])
+  @@index([contentStatus])
+  @@index([deletedAt])
+  @@map("anatomical_structures")
+}
+
+model Asset3D {
+  id                String        @id @default(cuid())
+  name              String
+  slug              String        @unique
+  description       String?
+  
+  assetType         AssetType
+  fileFormat        String
+  mimeType          String
+  
+  storagePath       String
+  storageProvider   String        @default("local")
+  fileSize          Int
+  fileSizeFormatted String?
+  
+  thumbnailUrl      String?
+  previewUrl        String?
+  
+  polygonCount      Int?
+  vertexCount       Int?
+  textureResolution String?
+  hasAnimations     Boolean       @default(false)
+  animationCount    Int           @default(0)
+  
+  qualityLevel      QualityLevel
+  targetPlatform    String[]
+  compressed        Boolean       @default(false)
+  compressionMethod String?
+  
+  anatomicalAccuracy Boolean      @default(true)
+  isSimplified      Boolean       @default(false)
+  simplificationNote String?
+  scientificSource  String?
+  
+  version           String        @default("1.0.0")
+  isLatestVersion   Boolean       @default(true)
+  previousVersionId String?
+  previousVersion   Asset3D?      @relation("AssetVersioning", fields: [previousVersionId], references: [id], onDelete: SetNull)
+  newerVersions     Asset3D[]     @relation("AssetVersioning")
+  
+  licenseType       String?
+  licenseUrl        String?
+  attribution       String?
+  author            String?
+  authorUrl         String?
+  createdDate       DateTime?
+  
+  contentStatus     ContentStatus @default(DRAFT)
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  publishedAt       DateTime?
+  
+  downloadCount     Int           @default(0)
+  viewCount         Int           @default(0)
+  lastAccessedAt    DateTime?
+  
+  // DEFERRED: knowledgeVector for semantic search (requires pgvector extension)
+  // Will be added in Phase 3 when AI Tutor and semantic search are implemented
+  // knowledgeVector   Unsupported("vector")?
+  
+  isActive          Boolean       @default(true)
+  deletedAt         DateTime?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  structureAssets   StructureAsset[]
+  systemAssets      SystemAsset[]
+  topicAssets       TopicAsset[]
+  animationAssets   AnimationAsset[]
+
+  @@index([assetType])
+  @@index([qualityLevel])
+  @@index([contentStatus])
+  @@index([isLatestVersion])
+  @@index([slug])
+  @@index([deletedAt])
+  @@map("assets_3d")
+}
+
+model StructureAsset {
+  id            String              @id @default(cuid())
+  structureId   String
+  structure     AnatomicalStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  assetId       String
+  asset         Asset3D             @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  assetRole     String              @default("primary")
+  isDefault     Boolean             @default(false)
+  sortOrder     Int                 @default(0)
+  
+  createdAt     DateTime            @default(now())
+
+  @@unique([structureId, assetId])
+  @@index([structureId])
+  @@index([assetId])
+  @@map("structure_assets")
+}
+
+model SystemAsset {
+  id            String        @id @default(cuid())
+  systemId      String
+  system        AnatomySystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  assetId       String
+  asset         Asset3D       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  assetRole     String        @default("system_view")
+  isDefault     Boolean       @default(false)
+  sortOrder     Int           @default(0)
+  
+  createdAt     DateTime      @default(now())
+
+  @@unique([systemId, assetId])
+  @@index([systemId])
+  @@index([assetId])
+  @@map("system_assets")
+}
+
+model TopicAsset {
+  id            String        @id @default(cuid())
+  topicId       String
+  topic         AnatomyTopic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  assetId       String
+  asset         Asset3D       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  assetRole     String        @default("educational")
+  caption       Json?
+  sortOrder     Int           @default(0)
+  
+  createdAt     DateTime      @default(now())
+
+  @@unique([topicId, assetId])
+  @@index([topicId])
+  @@index([assetId])
+  @@map("topic_assets")
+}
+
+model Animation {
+  id                String              @id @default(cuid())
+  name              String
+  slug              String              @unique
+  description       Json?
+  
+  animationType     AnimationType
+  duration          Float
+  fps               Int                 @default(60)
+  
+  autoPlay          Boolean             @default(false)
+  loop              Boolean             @default(true)
+  defaultSpeed      Float               @default(1.0)
+  
+  educationalNotes  Json?
+  keyFrameNotes     Json?
+  
+  structureId       String?
+  structure         AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: SetNull)
+  topicId           String?
+  topic             AnatomyTopic?       @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  
+  contentStatus     ContentStatus       @default(DRAFT)
+  reviewedBy        String?
+  reviewedAt        DateTime?
+  publishedAt       DateTime?
+  scientificSource  String?
+  
+  isActive          Boolean             @default(true)
+  deletedAt         DateTime?
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+
+  animationAssets   AnimationAsset[]
+
+  @@index([animationType])
+  @@index([structureId])
+  @@index([topicId])
+  @@index([slug])
+  @@index([contentStatus])
+  @@index([deletedAt])
+  @@map("animations")
+}
+
+model AnimationAsset {
+  id            String     @id @default(cuid())
+  animationId   String
+  animation     Animation  @relation(fields: [animationId], references: [id], onDelete: Cascade)
+  assetId       String
+  asset         Asset3D    @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  
+  isDefault     Boolean    @default(false)
+  
+  createdAt     DateTime   @default(now())
+
+  @@unique([animationId, assetId])
+  @@index([animationId])
+  @@index([assetId])
+  @@map("animation_assets")
+}
+
+model CameraPreset {
+  id              String              @id @default(cuid())
+  name            String
+  slug            String              @unique
+  description     Json?
+  
+  position        Json
+  target          Json
+  fov             Float               @default(75)
+  zoom            Float               @default(1.0)
+  
+  structureId     String?
+  structure       AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  systemId        String?
+  system          AnatomySystem?      @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  
+  isDefault       Boolean             @default(false)
+  sortOrder       Int                 @default(0)
+  
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([structureId])
+  @@index([systemId])
+  @@index([slug])
+  @@map("camera_presets")
+}
+
+model Label {
+  id              String              @id @default(cuid())
+  
+  text            Json
+  description     Json?
+  
+  position        Json
+  anchorPoint     Json?
+  
+  fontSize        Int                 @default(14)
+  color           String              @default("#FFFFFF")
+  backgroundColor String              @default("#000000")
+  showLine        Boolean             @default(true)
+  
+  structureId     String
+  structure       AnatomicalStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  
+  assetVersionId  String?
+  assetVersion    String?
+  needsMigration  Boolean             @default(false)
+  
+  isActive        Boolean             @default(true)
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([structureId])
+  @@map("labels")
+}
+
+model ExplorationSession {
+  id                    String    @id @default(cuid())
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  startedAt             DateTime  @default(now())
+  endedAt               DateTime?
+  durationSeconds       Int?
+  
+  structuresViewed      String[]
+  scaleLevelsExplored   ScaleLevel[]
+  
+  totalInteractions     Int       @default(0)
+  animationsWatched     Int       @default(0)
+  
+  createdAt             DateTime  @default(now())
+
+  @@index([userId])
+  @@index([startedAt])
+  @@map("exploration_sessions")
+}
