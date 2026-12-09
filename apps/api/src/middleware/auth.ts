@@ -47,7 +47,10 @@ export const authenticate = async (
       return;
     }
 
-    req.user = decoded;
+    // The database row is authoritative, not the claims in the token. A role
+    // change or deactivation therefore takes effect on the next request instead
+    // of lasting until the token expires.
+    req.user = { userId: user.id, email: user.email, role: user.role };
     next();
   } catch (error) {
     if (error instanceof jwt.JsonWebTokenError) {
@@ -60,6 +63,39 @@ export const authenticate = async (
     }
     next(error);
   }
+};
+
+/**
+ * Attach the caller when a valid token is present, but never reject the
+ * request. Used by public endpoints that record extra data for a signed-in
+ * student (for example quiz attempts) while staying open to anonymous use.
+ */
+export const authenticateOptional = async (
+  req: Request,
+  _res: Response,
+  next: NextFunction
+): Promise<void> => {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    next();
+    return;
+  }
+
+  try {
+    const decoded = jwt.verify(authHeader.substring(7), env.JWT_SECRET) as JwtPayload;
+    const user = await prisma.user.findUnique({
+      where: { id: decoded.userId },
+      select: { id: true, email: true, role: true, isActive: true },
+    });
+
+    if (user && user.isActive) {
+      req.user = { userId: user.id, email: user.email, role: user.role };
+    }
+  } catch {
+    // An invalid or expired token is treated as anonymous on this route.
+  }
+
+  next();
 };
 
 export const authorize = (...roles: UserRole[]) => {

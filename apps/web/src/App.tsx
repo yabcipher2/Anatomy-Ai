@@ -12,7 +12,15 @@ import { TopicsPage } from './pages/TopicsPage';
 import { TopicDetailPage } from './pages/TopicDetailPage';
 import { SearchPage } from './pages/SearchPage';
 import { ProgressPage } from './pages/ProgressPage';
+import { AnatomyExplorerPage } from './pages/AnatomyExplorerPage';
+import { VideoLessonsPage } from './pages/VideoLessonsPage';
+import { VideoLessonPage } from './pages/VideoLessonPage';
+import { AdminTopicsPage } from './pages/admin/AdminTopicsPage';
+import { AdminTopicEditorPage } from './pages/admin/AdminTopicEditorPage';
+import { AdminTopicPreviewPage } from './pages/admin/AdminTopicPreviewPage';
+import { AdminLessonEditorPage } from './pages/admin/AdminLessonEditorPage';
 import { ProtectedRoute } from './components/ProtectedRoute';
+import { AdminRoute } from './components/AdminRoute';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,7 +45,7 @@ function App() {
               path="/dashboard"
               element={
                 <ProtectedRoute>
-                  <MainLayout>
+                  <MainLayout tone="student">
                     <DashboardPage />
                   </MainLayout>
                 </ProtectedRoute>
@@ -104,6 +112,91 @@ function App() {
                 </ProtectedRoute>
               }
             />
+            {/* Video learning library */}
+            <Route
+              path="/anatomy/videos"
+              element={
+                <ProtectedRoute>
+                  <MainLayout>
+                    <VideoLessonsPage />
+                  </MainLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/anatomy/videos/:slug"
+              element={
+                <ProtectedRoute>
+                  <MainLayout>
+                    <VideoLessonPage />
+                  </MainLayout>
+                </ProtectedRoute>
+              }
+            />
+            {/* Administrator topic management — ADMIN / SUPER_ADMIN only */}
+            <Route
+              path="/admin/topics"
+              element={
+                <AdminRoute>
+                  <MainLayout>
+                    <AdminTopicsPage />
+                  </MainLayout>
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/topics/new"
+              element={
+                <AdminRoute>
+                  <MainLayout>
+                    <AdminTopicEditorPage />
+                  </MainLayout>
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/topics/:topicId/edit"
+              element={
+                <AdminRoute>
+                  <MainLayout>
+                    <AdminTopicEditorPage />
+                  </MainLayout>
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/topics/:topicId/lesson"
+              element={
+                <AdminRoute>
+                  <MainLayout>
+                    <AdminLessonEditorPage />
+                  </MainLayout>
+                </AdminRoute>
+              }
+            />
+            <Route
+              path="/admin/topics/:topicId/preview"
+              element={
+                <AdminRoute>
+                  <MainLayout>
+                    <AdminTopicPreviewPage />
+                  </MainLayout>
+                </AdminRoute>
+              }
+            />
+
+            {/* 3D Anatomy Explorer — one protected route family for every system */}
+            <Route
+              path="/anatomy/explorer/:slug"
+              element={
+                <ProtectedRoute>
+                  <MainLayout>
+                    <AnatomyExplorerPage />
+                  </MainLayout>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/anatomy/explorer" element={<Navigate to="/anatomy/explorer/heart" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>

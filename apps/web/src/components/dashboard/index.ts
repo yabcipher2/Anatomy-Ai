@@ -1,0 +1,11 @@
+export { DashboardHero } from './DashboardHero';
+export { StatsCard } from './StatsCard';
+export { RecommendedTopics } from './RecommendedTopics';
+export { ContinueLearning } from './ContinueLearning';
+export { SystemsGrid } from './SystemsGrid';
+export { AiTutorCard } from './AiTutorCard';
+export { RecentActivity } from './RecentActivity';
+export { LearningGoals } from './LearningGoals';
+export { DashboardSection } from './DashboardSection';
+export { ProgressBar } from './ProgressBar';
+export { getSystemVisual } from './systemVisuals';

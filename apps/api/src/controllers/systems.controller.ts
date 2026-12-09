@@ -18,8 +18,9 @@ export const getSystems = async (req: Request, res: Response) => {
   try {
     const skip = getIntParam(req.query.skip, 0);
     const take = getIntParam(req.query.take, 10);
+    const language = getStringParam(req.query.language) || 'en';
 
-    const result = await anatomyService.getSystems({ skip, take });
+    const result = await anatomyService.getSystems({ skip, take, language });
     sendSuccess(res, result, 'Systems retrieved successfully');
   } catch (error) {
     logger.error('Error fetching systems:', error);
@@ -30,7 +31,8 @@ export const getSystems = async (req: Request, res: Response) => {
 export const getSystemBySlug = async (req: Request, res: Response) => {
   try {
     const slug = String(req.params.slug || '');
-    const result = await anatomyService.getSystemBySlug(slug);
+    const language = getStringParam(req.query.language) || 'en';
+    const result = await anatomyService.getSystemBySlug(slug, language);
     sendSuccess(res, result, 'System retrieved successfully');
   } catch (error) {
     logger.error(`Error fetching system ${req.params.slug}:`, error);
@@ -43,8 +45,9 @@ export const getSystemTopics = async (req: Request, res: Response) => {
     const systemId = String(req.params.systemId || '');
     const skip = getIntParam(req.query.skip, 0);
     const take = getIntParam(req.query.take, 10);
+    const language = getStringParam(req.query.language) || 'en';
 
-    const result = await anatomyService.getTopicsBySystem(systemId, { skip, take });
+    const result = await anatomyService.getTopicsBySystem(systemId, { skip, take, language });
     sendSuccess(res, result, 'Topics retrieved successfully');
   } catch (error) {
     logger.error(`Error fetching topics for system ${req.params.systemId}:`, error);

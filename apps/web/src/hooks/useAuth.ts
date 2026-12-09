@@ -39,13 +39,18 @@ export const useAuth = () => {
     },
   });
 
+  // On the auth screens a stale token must not trigger /auth/me: the 401 would
+  // redirect back to /login and loop, leaving a blank page.
+  const onAuthScreen =
+    typeof window !== 'undefined' && /^\/(login|register)\b/.test(window.location.pathname);
+
   const getCurrentUser = useQuery({
     queryKey: ['currentUser'],
     queryFn: async () => {
       const response = await api.get<ApiResponse<User>>('/auth/me');
       return response.data.data;
     },
-    enabled: !!useAuthStore.getState().token,
+    enabled: !!useAuthStore.getState().token && !onAuthScreen,
   });
 
   return {

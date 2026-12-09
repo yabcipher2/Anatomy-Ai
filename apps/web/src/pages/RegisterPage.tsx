@@ -1,21 +1,36 @@
-import { useForm } from 'react-hook-form';
+import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Link, useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
-import { Brain } from 'lucide-react';
+import { supportedLanguages } from '@anatomy-ai/i18n';
+import { Languages, Mail, User } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
-import { LanguageSelector } from '../components/LanguageSelector';
+import { AuthShell } from '../components/auth/AuthShell';
+import {
+  AuthField,
+  AuthSelect,
+  AuthSubmit,
+  FormAlert,
+  PasswordField,
+  PasswordStrength,
+} from '../components/auth/AuthForm';
 
-const registerSchema = z.object({
-  fullName: z.string().min(2, 'Full name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(8, 'Password must be at least 8 characters'),
-  confirmPassword: z.string(),
-}).refine((data) => data.password === data.confirmPassword, {
-  message: "Passwords don't match",
-  path: ['confirmPassword'],
-});
+const registerSchema = z
+  .object({
+    fullName: z.string().min(2, 'errors.nameShort'),
+    email: z.string().min(1, 'errors.emailRequired').email('errors.emailInvalid'),
+    password: z.string().min(8, 'errors.passwordShort'),
+    confirmPassword: z.string().min(1, 'errors.confirmRequired'),
+    preferredLanguage: z.string().min(2),
+    acceptTerms: z.boolean().refine((value) => value === true, {
+      message: 'errors.termsRequired',
+    }),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'errors.confirmMismatch',
+    path: ['confirmPassword'],
+  });
 
 type RegisterFormData = z.infer<typeof registerSchema>;
 
@@ -24,127 +39,189 @@ export const RegisterPage = () => {
   const navigate = useNavigate();
   const { register: registerUser } = useAuth();
 
+  const currentLanguage = i18n.language?.split('-')[0] ?? 'en';
+
   const {
     register,
     handleSubmit,
+    control,
     formState: { errors },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
+    defaultValues: {
+      fullName: '',
+      email: '',
+      password: '',
+      confirmPassword: '',
+      preferredLanguage: currentLanguage,
+      acceptTerms: false,
+    },
   });
+
+  const password = useWatch({ control, name: 'password' });
 
   const onSubmit = async (data: RegisterFormData) => {
     try {
       await registerUser.mutateAsync({
-        fullName: data.fullName,
-        email: data.email,
+        fullName: data.fullName.trim(),
+        email: data.email.trim(),
         password: data.password,
-        preferredLanguage: i18n.language,
+        preferredLanguage: data.preferredLanguage,
       });
       navigate('/dashboard');
-    } catch (error: any) {
-      console.error('Registration failed:', error);
+    } catch {
+      // Rendered from the mutation state below.
     }
   };
 
+  const fieldError = (message?: string) => (message ? t(`authPage.${message}`) : undefined);
+
+  const requestError = registerUser.error as { response?: { status?: number } } | null;
+  const errorMessage = requestError
+    ? requestError.response?.status === 409
+      ? t('authPage.errors.accountExists')
+      : t('authPage.errors.registerFailed')
+    : null;
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white flex items-center justify-center p-4">
-      <div className="w-full max-w-md">
-        <div className="bg-white rounded-2xl shadow-lg p-8">
-          <div className="flex justify-between items-center mb-8">
-            <div className="flex items-center gap-2">
-              <Brain className="text-blue-600" size={32} />
-              <span className="text-2xl font-bold text-gray-800">Anatomy AI</span>
-            </div>
-            <LanguageSelector />
+    <AuthShell
+      headline={t('authPage.registerHeadline')}
+      headlineAccent={t('authPage.registerHeadlineAccent')}
+      heroText={t('authPage.registerHeroText')}
+    >
+      <h2 className="text-[22px] font-bold leading-tight tracking-tight text-white sm:text-[24px]">
+        {t('authPage.registerHeading')}
+      </h2>
+      <p className="mt-1.5 text-[12.5px] leading-relaxed text-slate-400">
+        {t('authPage.registerSubtitle')}
+      </p>
+
+      {errorMessage && <div className="mt-4"><FormAlert>{errorMessage}</FormAlert></div>}
+
+      <form onSubmit={handleSubmit(onSubmit)} noValidate className="mt-4 space-y-2.5">
+        <div className="auth-rise" style={{ ['--auth-delay' as string]: '340ms' }}>
+          <AuthField
+            label={t('common.fullName')}
+            icon={<User size={15} />}
+            type="text"
+            autoComplete="name"
+            placeholder={t('authPage.fullNamePlaceholder')}
+            error={fieldError(errors.fullName?.message)}
+            {...register('fullName')}
+          />
+        </div>
+
+        <div className="auth-rise" style={{ ['--auth-delay' as string]: '400ms' }}>
+          <AuthField
+            label={t('common.email')}
+            icon={<Mail size={15} />}
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            placeholder="student@example.com"
+            error={fieldError(errors.email?.message)}
+            {...register('email')}
+          />
+        </div>
+
+        <div className="auth-rise" style={{ ['--auth-delay' as string]: '460ms' }}>
+          <PasswordField
+            label={t('common.password')}
+            autoComplete="new-password"
+            placeholder={t('authPage.passwordPlaceholder')}
+            error={fieldError(errors.password?.message)}
+            strength={<PasswordStrength value={password} />}
+            {...register('password')}
+          />
+        </div>
+
+        <div className="auth-rise" style={{ ['--auth-delay' as string]: '520ms' }}>
+          <PasswordField
+            label={t('authPage.confirmPassword')}
+            autoComplete="new-password"
+            placeholder="••••••••"
+            error={fieldError(errors.confirmPassword?.message)}
+            {...register('confirmPassword')}
+          />
+        </div>
+
+        <div className="auth-rise" style={{ ['--auth-delay' as string]: '580ms' }}>
+          <AuthSelect
+            label={t('authPage.preferredLanguage')}
+            icon={<Languages size={15} />}
+            error={fieldError(errors.preferredLanguage?.message)}
+            {...register('preferredLanguage')}
+          >
+            {supportedLanguages.map((language) => (
+              <option key={language.code} value={language.code} className="bg-[#071427] text-white">
+                {language.nativeName}
+              </option>
+            ))}
+          </AuthSelect>
+        </div>
+
+        <div className="auth-rise" style={{ ['--auth-delay' as string]: '640ms' }}>
+          <label
+            htmlFor="accept-terms"
+            className="flex cursor-pointer items-start gap-2.5 rounded-lg py-1 text-[12px] leading-snug text-slate-400 transition-colors hover:text-slate-300"
+          >
+            <input
+              id="accept-terms"
+              type="checkbox"
+              aria-invalid={errors.acceptTerms ? true : undefined}
+              aria-describedby="accept-terms-error"
+              className="mt-[1px] h-4 w-4 shrink-0 cursor-pointer rounded border-white/25 bg-[#061427] accent-cyan-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/50"
+              {...register('acceptTerms')}
+            />
+            <span>{t('authPage.termsLabel')}</span>
+          </label>
+
+          <div className="ms-[26px] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
+            <Link
+              to="/#about"
+              className="text-slate-500 underline-offset-2 transition-colors hover:text-cyan-300 hover:underline"
+            >
+              {t('landing.footerTerms')}
+            </Link>
+            <span aria-hidden className="h-2.5 w-px bg-white/15" />
+            <Link
+              to="/#about"
+              className="text-slate-500 underline-offset-2 transition-colors hover:text-cyan-300 hover:underline"
+            >
+              {t('landing.footerPrivacy')}
+            </Link>
           </div>
 
-          <h2 className="text-3xl font-bold text-gray-900 mb-2">{t('auth.registerTitle')}</h2>
-          <p className="text-gray-600 mb-6">{t('auth.registerSubtitle')}</p>
-
-          {registerUser.isError && (
-            <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg mb-4">
-              Registration failed. Please try again.
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t('common.fullName')}
-              </label>
-              <input
-                {...register('fullName')}
-                type="text"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="John Doe"
-              />
-              {errors.fullName && (
-                <p className="text-red-500 text-sm mt-1">{errors.fullName.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t('common.email')}
-              </label>
-              <input
-                {...register('email')}
-                type="email"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="student@example.com"
-              />
-              {errors.email && (
-                <p className="text-red-500 text-sm mt-1">{errors.email.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                {t('common.password')}
-              </label>
-              <input
-                {...register('password')}
-                type="password"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="••••••••"
-              />
-              {errors.password && (
-                <p className="text-red-500 text-sm mt-1">{errors.password.message}</p>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Confirm Password
-              </label>
-              <input
-                {...register('confirmPassword')}
-                type="password"
-                className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                placeholder="••••••••"
-              />
-              {errors.confirmPassword && (
-                <p className="text-red-500 text-sm mt-1">{errors.confirmPassword.message}</p>
-              )}
-            </div>
-
-            <button
-              type="submit"
-              disabled={registerUser.isPending}
-              className="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {registerUser.isPending ? t('common.loading') : t('common.register')}
-            </button>
-          </form>
-
-          <p className="text-center text-gray-600 mt-6">
-            {t('auth.hasAccount')}{' '}
-            <Link to="/login" className="text-blue-600 hover:text-blue-700 font-medium">
-              {t('common.login')}
-            </Link>
+          <p
+            id="accept-terms-error"
+            aria-live="polite"
+            className="ms-[26px] mt-1 min-h-[15px] text-[11px] leading-[15px] text-rose-300"
+          >
+            {fieldError(errors.acceptTerms?.message) ?? ''}
           </p>
         </div>
-      </div>
-    </div>
+
+        <div className="auth-rise pt-1" style={{ ['--auth-delay' as string]: '700ms' }}>
+          <AuthSubmit
+            pending={registerUser.isPending}
+            label={t('auth.registerTitle')}
+            pendingLabel={t('authPage.creatingAccount')}
+          />
+        </div>
+      </form>
+
+      <p
+        className="auth-rise mt-5 text-center text-[12.5px] text-slate-400"
+        style={{ ['--auth-delay' as string]: '760ms' }}
+      >
+        {t('auth.hasAccount')}{' '}
+        <Link
+          to="/login"
+          className="font-semibold text-cyan-300 transition-colors hover:text-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/40"
+        >
+          {t('common.login')}
+        </Link>
+      </p>
+    </AuthShell>
   );
 };

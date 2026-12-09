@@ -64,7 +64,7 @@ export class AuthController {
     }
   }
 
-  async logout(req: Request, res: Response): Promise<void> {
+  async logout(_req: Request, res: Response): Promise<void> {
     sendSuccess(res, null, 'Logout successful');
   }
 }

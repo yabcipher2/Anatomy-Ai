@@ -1,4 +1,5 @@
 import prisma from '../config/database.js';
+import type { QualityLevel } from '@prisma/client';
 import fs from 'fs';
 import path from 'path';
 
@@ -184,7 +185,7 @@ export class AssetsService {
   /**
    * Get assets by quality level
    */
-  async getAssetsByQuality(qualityLevel: string) {
+  async getAssetsByQuality(qualityLevel: QualityLevel) {
     const assets = await prisma.asset3D.findMany({
       where: {
         qualityLevel,

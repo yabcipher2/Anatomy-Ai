@@ -36,7 +36,7 @@ if (env.NODE_ENV !== 'test') {
 app.use(`/api/${env.API_VERSION}`, routes);
 
 // Root endpoint
-app.get('/', (req, res) => {
+app.get('/', (_req, res) => {
   res.json({
     success: true,
     message: 'Welcome to Anatomy AI API',
@@ -66,7 +66,12 @@ const startServer = async () => {
   }
 };
 
-startServer();
+// Tests import `app` with supertest, so they must not bind the API port. The
+// previous unconditional call started one listener per test file on the same
+// port and produced EADDRINUSE errors.
+if (env.NODE_ENV !== 'test') {
+  startServer();
+}
 
 // Graceful shutdown
 process.on('SIGINT', async () => {

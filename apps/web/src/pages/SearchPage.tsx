@@ -7,7 +7,7 @@ import { Card, CardBody, Input } from '../components/common';
 import { getSystemColor } from '../lib/theme';
 
 export const SearchPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [localQuery, setLocalQuery] = useState(searchParams.get('q') || '');
@@ -23,22 +23,27 @@ export const SearchPage = () => {
     return () => clearTimeout(timer);
   }, [localQuery, setSearchParams]);
 
+  // The selected language is part of the request and of the query key, so a
+  // language change refetches instead of reusing an English response.
   const { data: searchResults, isLoading, error } = useSearch({
     query: debouncedQuery,
+    language: i18n.language,
   });
 
   const hasResults =
     searchResults?.results &&
-    ((searchResults.results.systems?.results?.length || 0) > 0 || (searchResults.results.topics?.results?.length || 0) > 0);
+    ((searchResults.results.systems?.results?.length || 0) > 0 ||
+      (searchResults.results.topics?.results?.length || 0) > 0 ||
+      (searchResults.results.structures?.results?.length || 0) > 0);
 
   return (
     <div className="space-y-8 max-w-4xl">
       {/* Header */}
       <div>
-        <h1 className="text-4xl font-bold text-gray-900 mb-2">
+        <h1 className="text-2xl font-bold text-white sm:text-3xl lg:text-4xl">
           {t('nav.search', { defaultValue: 'Search' })}
         </h1>
-        <p className="text-lg text-gray-600">
+        <p className="mt-2 text-sm text-slate-400 sm:text-base">
           {t('search.description') ||
             'Search across all systems, topics, and anatomical structures.'}
         </p>
@@ -46,7 +51,7 @@ export const SearchPage = () => {
 
       {/* Search Input */}
       <div className="relative">
-        <Search className="absolute left-3 top-3.5 text-gray-400" size={20} />
+        <Search className="absolute start-3 top-3.5 text-slate-500" size={20} aria-hidden="true" />
         <Input
           type="text"
           placeholder={t('search.placeholder', {
@@ -54,11 +59,11 @@ export const SearchPage = () => {
           })}
           value={localQuery}
           onChange={(e) => setLocalQuery(e.target.value)}
-          className="pl-10 text-lg py-3"
+          className="ps-10 py-3 text-base"
           autoFocus
         />
         {isLoading && localQuery && (
-          <Loader className="absolute right-3 top-3.5 text-blue-500 animate-spin" size={20} />
+          <Loader className="absolute end-3 top-3.5 animate-spin text-cyan-300" size={20} aria-hidden="true" />
         )}
       </div>
 
@@ -66,13 +71,13 @@ export const SearchPage = () => {
       {!localQuery ? (
         <Card>
           <CardBody className="text-center py-12">
-            <Search className="mx-auto text-gray-400 mb-4" size={48} />
-            <p className="text-gray-600 mb-2">
+            <Search className="mx-auto mb-4 text-slate-600" size={48} aria-hidden="true" />
+            <p className="mb-2 text-sm text-slate-400">
               {t('search.startTyping', {
                 defaultValue: 'Start typing to search',
               })}
             </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-slate-500">
               {t('search.searchTip', {
                 defaultValue:
                   'You can search for systems, topics, anatomical structures, and more.',
@@ -83,21 +88,21 @@ export const SearchPage = () => {
       ) : isLoading ? (
         <Card>
           <CardBody className="text-center py-12">
-            <Loader className="mx-auto text-blue-500 animate-spin mb-4" size={48} />
-            <p className="text-gray-600">
+            <Loader className="mx-auto mb-4 animate-spin text-cyan-300" size={48} aria-hidden="true" />
+            <p className="text-sm text-slate-400">
               {t('search.searching', { defaultValue: 'Searching...' })}
             </p>
           </CardBody>
         </Card>
       ) : error ? (
-        <Card className="border-2 border-red-200 bg-red-50">
+        <Card className="border border-rose-400/30 bg-rose-400/[0.08]">
           <CardBody className="flex items-start gap-4">
-            <AlertCircle className="text-red-600 flex-shrink-0 mt-0.5" size={24} />
+            <AlertCircle className="mt-0.5 shrink-0 text-rose-300" size={24} aria-hidden="true" />
             <div>
-              <h3 className="font-semibold text-red-900 mb-1">
+              <h3 className="mb-1 text-sm font-semibold text-rose-100">
                 {t('search.error', { defaultValue: 'Search Error' })}
               </h3>
-              <p className="text-red-700 text-sm">
+              <p className="text-sm text-rose-200/80">
                 {t('search.errorMessage', {
                   defaultValue: 'An error occurred while searching. Please try again.',
                 })}
@@ -108,13 +113,13 @@ export const SearchPage = () => {
       ) : !hasResults ? (
         <Card>
           <CardBody className="text-center py-12">
-            <AlertCircle className="mx-auto text-gray-400 mb-4" size={48} />
-            <p className="text-gray-600 mb-2">
+            <AlertCircle className="mx-auto mb-4 text-slate-600" size={48} aria-hidden="true" />
+            <p className="mb-2 text-sm text-slate-400">
               {t('search.noResults', {
                 defaultValue: 'No results found',
               })}
             </p>
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-slate-500">
               {t('search.tryDifferent', {
                 defaultValue: 'Try searching with different keywords',
               })}
@@ -126,7 +131,7 @@ export const SearchPage = () => {
           {/* Systems Results */}
           {searchResults?.results?.systems?.results && searchResults.results.systems.results.length > 0 && (
             <div className="space-y-4">
-              <h2 className="text-2xl font-bold text-gray-900">
+              <h2 className="text-base font-semibold text-white sm:text-lg">
                 {t('search.systems', { defaultValue: 'Systems' })} (
                 {searchResults.results.systems.results.length})
               </h2>
@@ -146,13 +151,8 @@ export const SearchPage = () => {
                         style={{ backgroundColor: systemColor.color }}
                       />
                       <CardBody className="space-y-2">
-                        <h3
-                          className="text-lg font-bold"
-                          style={{ color: systemColor.dark }}
-                        >
-                          {system.name}
-                        </h3>
-                        <p className="text-xs text-gray-600 pt-2 border-t">
+                        <h3 className="text-base font-semibold text-white">{system.name}</h3>
+                        <p className="border-t border-white/[0.07] pt-2 text-xs text-slate-500">
                           System from search results
                         </p>
                       </CardBody>
@@ -166,7 +166,7 @@ export const SearchPage = () => {
           {/* Topics Results */}
           {searchResults?.results?.topics?.results && searchResults.results.topics.results.length > 0 && (
             <div className="space-y-4">
-              <h2 className="text-2xl font-bold text-gray-900">
+              <h2 className="text-base font-semibold text-white sm:text-lg">
                 {t('topics.topics', { defaultValue: 'Topics' })} (
                 {searchResults.results.topics.results.length})
               </h2>
@@ -180,10 +180,21 @@ export const SearchPage = () => {
                       hoverable
                     >
                       <CardBody className="space-y-3">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-1">
-                          {topic.title}
-                        </h3>
-                        <div className="flex flex-wrap gap-4 text-xs text-gray-500 border-t pt-2">
+                        <h3 className="mb-1 text-base font-semibold text-white">{topic.title}</h3>
+                        {topic.titleEn && topic.titleEn !== topic.title && (
+                          <p className="text-[11px] text-slate-500">{topic.titleEn}</p>
+                        )}
+                        {topic.description && (
+                          <p className="text-sm text-slate-400">{topic.description}</p>
+                        )}
+                        {(topic.localization?.fallbackFields ?? []).some((field: string) =>
+                          ['title', 'description'].includes(field)
+                        ) && (
+                          <p className="border-t border-white/[0.07] pt-2 text-[11px] text-slate-500">
+                            {t('explorer3d.translationFallback')}
+                          </p>
+                        )}
+                        <div className="flex flex-wrap gap-4 border-t border-white/[0.07] pt-2 text-xs text-slate-500">
                           <span>Difficulty: {topic.difficulty}</span>
                         </div>
                       </CardBody>
@@ -194,12 +205,54 @@ export const SearchPage = () => {
             </div>
           )}
 
+          {/* Structure Results */}
+          {searchResults?.results?.structures?.results && searchResults.results.structures.results.length > 0 && (
+            <div className="space-y-4">
+              <h2 className="text-base font-semibold text-white sm:text-lg">
+                {t('anatomy.structures')} ({searchResults.results.structures.results.length})
+              </h2>
+              <div className="space-y-3">
+                {searchResults.results.structures.results.map((structure: any) => {
+                  const fallback = (structure.localization?.fallbackFields ?? []).includes('name');
+
+                  return (
+                    <Card
+                      key={structure.id}
+                      className="cursor-pointer overflow-hidden transition-all hover:shadow-lg"
+                      onClick={() => navigate(`/anatomy/explorer/${structure.slug}`)}
+                      hoverable
+                    >
+                      <CardBody className="space-y-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <h3 className="text-base font-semibold text-white">{structure.name}</h3>
+                          {structure.nameEn && structure.nameEn !== structure.name && (
+                            <span className="text-xs text-slate-500">{structure.nameEn}</span>
+                          )}
+                        </div>
+                        {structure.description && (
+                          <p className="text-sm text-slate-400">{structure.description}</p>
+                        )}
+                        {fallback && (
+                          <p className="border-t border-white/[0.07] pt-2 text-[11px] text-slate-500">
+                            {t('explorer3d.translationFallback')}
+                          </p>
+                        )}
+                      </CardBody>
+                    </Card>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {/* Results Summary */}
-          <div className="text-center pt-4 border-t">
-            <p className="text-sm text-gray-600">
+          <div className="border-t border-white/[0.07] pt-4 text-center">
+            <p className="text-sm text-slate-500">
               {t('search.showingResults', {
-                count: (searchResults?.results?.topics?.results?.length || 0) +
-                  (searchResults?.results?.systems?.results?.length || 0),
+                count:
+                  (searchResults?.results?.topics?.results?.length || 0) +
+                  (searchResults?.results?.systems?.results?.length || 0) +
+                  (searchResults?.results?.structures?.results?.length || 0),
                 defaultValue: `Showing results for "${localQuery}"`,
               })}
             </p>

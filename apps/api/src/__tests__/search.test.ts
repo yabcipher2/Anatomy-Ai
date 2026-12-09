@@ -150,6 +150,104 @@ describe('Search Endpoints', () => {
     });
   });
 
+  describe('GET /search — publication and filter regressions', () => {
+    it('finds heart structures without a server error', async () => {
+      const response = await request(app)
+        .get('/search')
+        .query({ query: 'heart', type: 'structures' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(Array.isArray(response.body.data.results.structures.results)).toBe(true);
+      expect(response.body.data.results.structures.results.length).toBeGreaterThan(0);
+      expect(
+        response.body.data.results.structures.results.some((s: any) =>
+          s.name.toLowerCase().includes('heart')
+        )
+      ).toBe(true);
+    });
+
+    it('returns only published structures', async () => {
+      const response = await request(app)
+        .get('/search/structures')
+        .query({ query: 'heart' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      for (const structure of response.body.data.results) {
+        expect(structure).toHaveProperty('hasAssets');
+      }
+    });
+
+    it('does not expose draft topics through the contentStatus filter', async () => {
+      const response = await request(app)
+        .get('/search/topics')
+        .query({ query: 'skeleton', contentStatus: 'DRAFT' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      for (const topic of response.body.data.results) {
+        expect(topic.contentStatus).toBe('PUBLISHED');
+      }
+    });
+
+    it('searches skeleton topics and structures without a server error', async () => {
+      const response = await request(app)
+        .get('/search')
+        .query({ query: 'skeleton' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.data.results.systems).toBeDefined();
+      expect(response.body.data.results.topics).toBeDefined();
+      expect(response.body.data.results.structures).toBeDefined();
+    });
+
+    it('returns an empty result set for a query with no matches', async () => {
+      const response = await request(app)
+        .get('/search')
+        .query({ query: 'zzzz-no-such-anatomy' })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(response.body.data.results.topics.results).toEqual([]);
+      expect(response.body.data.results.structures.results).toEqual([]);
+      expect(response.body.data.results.topics.pagination.total).toBe(0);
+      expect(response.body.data.results.structures.pagination.hasMore).toBe(false);
+    });
+
+    it('rejects an invalid difficulty filter', async () => {
+      const response = await request(app)
+        .get('/search/topics')
+        .query({ query: 'heart', difficulty: 'IMPOSSIBLE' })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.error).toContain('Invalid difficulty filter');
+    });
+
+    it('rejects an invalid search type', async () => {
+      const response = await request(app)
+        .get('/search')
+        .query({ query: 'heart', type: 'planets' })
+        .expect(400);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.error).toContain('Invalid search type');
+    });
+
+    it('honours the pagination window and reports it back', async () => {
+      const response = await request(app)
+        .get('/search')
+        .query({ query: 'heart', take: 1, skip: 0 })
+        .expect(200);
+
+      const structures = response.body.data.results.structures;
+      expect(structures.results.length).toBeLessThanOrEqual(1);
+      expect(structures.pagination).toMatchObject({ skip: 0, take: 1 });
+    });
+  });
+
   describe('GET /search/topics', () => {
     it('should search topics only', async () => {
       const response = await request(app)

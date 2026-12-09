@@ -34,13 +34,14 @@ export const useTopics = (params?: GetTopicsParams) => {
   });
 };
 
-export const useTopic = (topicId: string | undefined) => {
+export const useTopic = (topicId: string | undefined, language: string = 'en') => {
   return useQuery({
-    queryKey: ['topics', topicId],
+    queryKey: ['topic', topicId, language],
     queryFn: async () => {
       if (!topicId) throw new Error('Topic ID is required');
       const response = await api.get<ApiResponse<AnatomyTopic>>(
-        `/topics/${topicId}`
+        `/topics/${topicId}`,
+        { params: { language } }
       );
       return response.data.data;
     },

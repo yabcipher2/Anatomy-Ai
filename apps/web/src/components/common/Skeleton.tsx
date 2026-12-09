@@ -1,44 +1,75 @@
-interface SkeletonProps {
+import React from 'react';
+
+export interface SkeletonProps {
+  className?: string;
+  variant?: 'text' | 'circular' | 'rectangular' | 'rounded';
+  animation?: 'pulse' | 'shimmer' | 'wave';
+}
+
+export const Skeleton = React.forwardRef<HTMLDivElement, SkeletonProps>(
+  ({ className = '', variant = 'rectangular', animation = 'pulse' }, ref) => {
+    const baseStyles = 'bg-white/[0.06]';
+
+    const variantStyles = {
+      text: 'h-4 rounded',
+      circular: 'rounded-full',
+      rectangular: 'rounded-none',
+      rounded: 'rounded-lg',
+    };
+
+    const animationStyles = {
+      pulse: 'shimmer',
+      shimmer: 'shimmer',
+      wave: 'animate-pulse',
+    };
+
+    const finalClassName = `${baseStyles} ${variantStyles[variant]} ${animationStyles[animation]} ${className}`.trim();
+
+    return <div ref={ref} className={finalClassName} aria-hidden="true" />;
+  }
+);
+
+Skeleton.displayName = 'Skeleton';
+
+export interface CardSkeletonProps {
   className?: string;
   count?: number;
 }
 
-export const Skeleton = ({ className = '', count = 1 }: SkeletonProps) => {
-  const skeletons = Array.from({ length: count });
-
+export const CardSkeleton = ({ className = '', count = 1 }: CardSkeletonProps) => {
   return (
     <>
-      {skeletons.map((_, idx) => (
-        <div
-          key={idx}
-          className={`bg-gray-200 animate-pulse rounded-lg ${className}`}
-        />
+      {Array.from({ length: count }).map((_, i) => (
+        <div key={i} className={`rounded-2xl border border-white/[0.08] bg-white/[0.03] p-6 ${className}`}>
+          <Skeleton variant="text" className="h-6 w-3/4 mb-4" />
+          <Skeleton variant="text" className="h-4 w-full mb-3" />
+          <Skeleton variant="text" className="h-4 w-5/6 mb-4" />
+          <div className="flex gap-2 mt-4">
+            <Skeleton variant="rounded" className="h-9 w-24" />
+            <Skeleton variant="rounded" className="h-9 w-24" />
+          </div>
+        </div>
       ))}
     </>
   );
 };
 
-export const CardSkeleton = () => (
-  <div className="bg-white rounded-lg shadow-sm p-6 space-y-4">
-    <Skeleton className="h-6 w-3/4" />
-    <Skeleton className="h-4 w-full" />
-    <Skeleton className="h-4 w-5/6" />
-    <div className="flex gap-2 pt-2">
-      <Skeleton className="h-8 w-16 rounded-full" />
-      <Skeleton className="h-8 w-16 rounded-full" />
-    </div>
-  </div>
-);
+export interface TableSkeletonProps {
+  rows?: number;
+  columns?: number;
+  className?: string;
+}
 
-export const TableSkeletonRows = ({ count = 5 }: { count?: number }) => (
-  <>
-    {Array.from({ length: count }).map((_, idx) => (
-      <div key={idx} className="flex gap-4 py-4 border-b border-gray-200">
-        <Skeleton className="h-4 w-1/4" />
-        <Skeleton className="h-4 w-1/4" />
-        <Skeleton className="h-4 w-1/4" />
-        <Skeleton className="h-4 w-1/4" />
-      </div>
-    ))}
-  </>
-);
+export const TableSkeleton = ({ rows = 5, columns = 4, className = '' }: TableSkeletonProps) => {
+  return (
+    <div className={`space-y-3 ${className}`}>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex gap-4">
+          {Array.from({ length: columns }).map((_, j) => (
+            <Skeleton key={j} variant="rounded" className="h-8 flex-1" />
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+};

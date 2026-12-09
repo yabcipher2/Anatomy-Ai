@@ -10,13 +10,14 @@ export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> 
 export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   ({ label, error, helperText, variant = 'default', className = '', ...props }, ref) => {
     const baseStyles =
-      'w-full px-4 py-2 text-base rounded-lg transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2';
+      'w-full px-4 py-2 text-base rounded-lg transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-cyan-400/50 focus:ring-offset-0';
 
+    // Student surfaces: dark field on the navy canvas, cyan focus ring.
     const variantStyles = {
       default:
-        'border-2 border-gray-300 hover:border-gray-400 focus:border-blue-500 bg-white text-gray-900',
+        'border border-white/10 hover:border-white/20 focus:border-cyan-400/60 bg-white/[0.04] text-slate-100 placeholder:text-slate-500',
       filled:
-        'border-b-2 border-gray-300 hover:border-gray-400 focus:border-blue-500 bg-gray-100 text-gray-900 rounded-b-none',
+        'border-b border-white/10 hover:border-white/20 focus:border-cyan-400/60 bg-white/[0.06] text-slate-100 placeholder:text-slate-500 rounded-b-none',
     };
 
     const errorStyles = error ? 'border-2 border-red-500 focus:ring-red-500' : '';
@@ -26,11 +27,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label className="block text-sm font-medium text-gray-700 mb-2">{label}</label>
+          <label className="block text-sm font-medium text-slate-300 mb-2">{label}</label>
         )}
         <input ref={ref} className={finalClassName} {...props} />
-        {error && <p className="text-sm text-red-600 mt-1">{error}</p>}
-        {helperText && !error && <p className="text-sm text-gray-600 mt-1">{helperText}</p>}
+        {error && <p className="text-sm text-red-400 mt-1">{error}</p>}
+        {helperText && !error && <p className="text-sm text-slate-500 mt-1">{helperText}</p>}
       </div>
     );
   }

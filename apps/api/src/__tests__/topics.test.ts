@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import express from 'express';
 import topicsRoutes from '../routes/topics.routes.js';
-import { sendSuccess, sendError } from '../utils/response.js';
+import prisma from '../config/database.js';
 
 describe('Topics Endpoints', () => {
   let app: express.Application;
@@ -122,6 +122,81 @@ describe('Topics Endpoints', () => {
       expect(pagination).toHaveProperty('limit');
       expect(pagination).toHaveProperty('pages');
       expect(pagination).toHaveProperty('hasMore');
+    });
+  });
+
+  describe('GET /topics/:topicId/structures', () => {
+    // Structure responses live behind the same publication gate as the topic
+    // itself, so the fixtures must be published. A temporary topic is used so
+    // the seeded DRAFT topics are never published by the test run.
+    const publishedSlug = 'structures-gate-test-topic';
+
+    beforeAll(async () => {
+      const system = await prisma.anatomySystem.findFirstOrThrow({
+        where: { slug: 'skeletal-system' },
+        select: { id: true },
+      });
+      await prisma.anatomyTopic.deleteMany({ where: { slug: publishedSlug } });
+      await prisma.anatomyTopic.create({
+        data: {
+          systemId: system.id,
+          title: 'Structures Gate Test Topic',
+          slug: publishedSlug,
+          description: { en: 'Fixture for the topic structures publication gate.' },
+          contentStatus: 'PUBLISHED',
+          publishedAt: new Date('2026-12-01T00:00:00Z'),
+        },
+      });
+    });
+
+    afterAll(async () => {
+      await prisma.anatomyTopic.deleteMany({ where: { slug: publishedSlug } });
+      await prisma.$disconnect();
+    });
+
+    it('returns 404 for an unknown topic id', async () => {
+      const response = await request(app)
+        .get('/topics/definitely-not-a-topic/structures')
+        .expect(404);
+
+      expect(response.body.success).toBe(false);
+      expect(response.body.error).toBe('Topic not found');
+    });
+
+    it('returns 404 for a draft topic', async () => {
+      const response = await request(app)
+        .get('/topics/axial-skeleton/structures')
+        .expect(404);
+
+      expect(response.body.success).toBe(false);
+    });
+
+    it('returns an array for a published topic', async () => {
+      const response = await request(app).get(`/topics/${publishedSlug}/structures`).expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(Array.isArray(response.body.data)).toBe(true);
+    });
+
+    it('accepts language and pagination parameters', async () => {
+      const response = await request(app)
+        .get(`/topics/${publishedSlug}/structures`)
+        .query({ language: 'am', skip: 0, take: 5 })
+        .expect(200);
+
+      expect(response.body.success).toBe(true);
+      expect(Array.isArray(response.body.data)).toBe(true);
+      expect(response.body.data.length).toBeLessThanOrEqual(5);
+    });
+
+    it('never returns draft, inactive or soft-deleted structures', async () => {
+      const response = await request(app).get(`/topics/${publishedSlug}/structures`).expect(200);
+
+      for (const structure of response.body.data) {
+        expect(structure.contentStatus).toBe('PUBLISHED');
+        expect(structure.isActive).toBe(true);
+        expect(structure.deletedAt).toBeNull();
+      }
     });
   });
 });

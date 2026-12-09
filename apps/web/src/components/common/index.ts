@@ -11,4 +11,5 @@ export type { InputProps } from './Input';
 export { Badge } from './Badge';
 export type { BadgeProps } from './Badge';
 
-export { Skeleton, CardSkeleton, TableSkeletonRows } from './Skeleton';
+export { Skeleton, CardSkeleton, TableSkeleton } from './Skeleton';
+export type { SkeletonProps, CardSkeletonProps, TableSkeletonProps } from './Skeleton';
