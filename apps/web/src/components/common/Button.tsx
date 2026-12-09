@@ -22,7 +22,7 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     },
     ref
   ) => {
-    const baseStyles = 'font-medium transition-all duration-150 inline-flex items-center justify-center gap-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px]';
+    const baseStyles = 'font-medium transition-all duration-150 inline-flex items-center justify-center gap-2 rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 disabled:opacity-50 disabled:cursor-not-allowed min-h-[44px]';
 
     const sizeStyles = {
       sm: 'px-3 py-1.5 text-sm',
@@ -32,11 +32,13 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const variantStyles = {
-      primary: 'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800 shadow-sm hover:shadow-md',
-      secondary: 'bg-gray-200 text-gray-900 hover:bg-gray-300 active:bg-gray-400 shadow-sm hover:shadow-md',
-      outline: 'border-2 border-blue-600 text-blue-600 hover:bg-blue-50 active:bg-blue-100',
-      ghost: 'text-gray-700 hover:bg-gray-100 active:bg-gray-200',
-      danger: 'bg-red-600 text-white hover:bg-red-700 active:bg-red-800 shadow-sm hover:shadow-md',
+      primary:
+        'bg-gradient-to-r from-cyan-400 to-blue-500 font-semibold text-[#04101f] shadow-[0_14px_34px_-18px_rgba(34,211,238,0.9)] hover:from-cyan-300 hover:to-blue-400 active:from-cyan-500 active:to-blue-600',
+      secondary:
+        'border border-white/10 bg-white/[0.06] text-slate-100 hover:bg-white/[0.1] active:bg-white/[0.14]',
+      outline: 'border border-cyan-400/40 text-cyan-200 hover:bg-cyan-400/10 active:bg-cyan-400/15',
+      ghost: 'text-slate-300 hover:bg-white/[0.06] active:bg-white/[0.1]',
+      danger: 'bg-red-500/90 text-white hover:bg-red-500 active:bg-red-600',
     };
 
     const widthStyle = fullWidth ? 'w-full' : '';

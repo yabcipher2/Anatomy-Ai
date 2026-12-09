@@ -3,28 +3,34 @@ import searchService from '../services/search.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import logger from '../utils/logger.js';
 
-const getQueryParam = (param: string | string[] | undefined): string => {
-  if (Array.isArray(param)) return param[0] || '';
-  return (param as string) || '';
+const getQueryParam = (param: unknown): string | undefined => {
+  const value = Array.isArray(param) ? param[0] : param;
+  return typeof value === 'string' ? value : undefined;
 };
+
+const DIFFICULTIES = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED'] as const;
+const SEARCH_TYPES = ['all', 'topics', 'systems', 'structures'] as const;
 
 export const searchTopics = async (req: Request, res: Response) => {
   try {
     const query = getQueryParam(req.query.query);
     const difficulty = getQueryParam(req.query.difficulty);
-    const contentStatus = getQueryParam(req.query.contentStatus);
     const has3DContent = getQueryParam(req.query.has3DContent) === 'true';
     const hasAnimation = getQueryParam(req.query.hasAnimation) === 'true';
     const systemId = getQueryParam(req.query.systemId);
-    const skip = parseInt(getQueryParam(req.query.skip)) || 0;
-    const take = parseInt(getQueryParam(req.query.take)) || 10;
+    const skip = parseInt(getQueryParam(req.query.skip) ?? '') || 0;
+    const take = parseInt(getQueryParam(req.query.take) ?? '') || 10;
     const language = getQueryParam(req.query.language) || 'en';
+
+    if (difficulty && !DIFFICULTIES.includes(difficulty as (typeof DIFFICULTIES)[number])) {
+      sendError(res, `Invalid difficulty filter. Allowed values: ${DIFFICULTIES.join(', ')}`, 400);
+      return;
+    }
 
     const result = await searchService.searchTopics({
       query: query || '',
       filters: {
         difficulty: difficulty || undefined,
-        contentStatus: contentStatus || undefined,
         has3DContent,
         hasAnimation,
         systemId: systemId || undefined,
@@ -45,8 +51,8 @@ export const searchStructures = async (req: Request, res: Response) => {
   try {
     const query = getQueryParam(req.query.query);
     const systemId = getQueryParam(req.query.systemId);
-    const skip = parseInt(getQueryParam(req.query.skip)) || 0;
-    const take = parseInt(getQueryParam(req.query.take)) || 10;
+    const skip = parseInt(getQueryParam(req.query.skip) ?? '') || 0;
+    const take = parseInt(getQueryParam(req.query.take) ?? '') || 10;
     const language = getQueryParam(req.query.language) || 'en';
 
     const result = await searchService.searchStructures({
@@ -68,12 +74,17 @@ export const search = async (req: Request, res: Response) => {
     const query = getQueryParam(req.query.query);
     const type = getQueryParam(req.query.type) || 'all'; // 'all', 'topics', 'systems', 'structures'
     const systemId = getQueryParam(req.query.systemId);
-    const skip = parseInt(getQueryParam(req.query.skip)) || 0;
-    const take = parseInt(getQueryParam(req.query.take)) || 10;
+    const skip = parseInt(getQueryParam(req.query.skip) ?? '') || 0;
+    const take = parseInt(getQueryParam(req.query.take) ?? '') || 10;
     const language = getQueryParam(req.query.language) || 'en';
 
     if (!query || query.trim().length < 2) {
       sendError(res, 'Query must be at least 2 characters', 400);
+      return;
+    }
+
+    if (!SEARCH_TYPES.includes(type as (typeof SEARCH_TYPES)[number])) {
+      sendError(res, `Invalid search type. Allowed values: ${SEARCH_TYPES.join(', ')}`, 400);
       return;
     }
 
@@ -83,7 +94,8 @@ export const search = async (req: Request, res: Response) => {
     if (type === 'all' || type === 'systems') {
       const systemResults = await searchService.searchSystems({
         query,
-        language,
+        // `language` is read from `filters`, like every other search method.
+        filters: { language },
         skip,
         take,
       });
@@ -117,6 +129,7 @@ export const search = async (req: Request, res: Response) => {
       {
         query,
         type,
+        language,
         results,
       },
       'Search completed successfully'

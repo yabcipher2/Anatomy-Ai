@@ -8,15 +8,11 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
-      '@anatomy-ai/i18n': path.resolve(__dirname, '../../packages/i18n'),
-    },
-  },
-  build: {
-    rolldownOptions: {
-      external: ['@anatomy-ai/i18n'],
+      '@anatomy-ai/i18n': path.resolve(__dirname, '../../packages/i18n/index.ts'),
     },
   },
   server: {
+    allowedHosts: ['pub-chevy-day-nutten.trycloudflare.com'],
     port: 5173,
     proxy: {
       '/api': {
@@ -24,5 +20,11 @@ export default defineConfig({
         changeOrigin: true,
       },
     },
+  },
+  ssr: {
+    noExternal: ['i18next', 'react-i18next'],
+  },
+  optimizeDeps: {
+    include: ['i18next', 'react-i18next'],
   },
 });

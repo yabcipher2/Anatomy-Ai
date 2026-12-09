@@ -1,4 +1,5 @@
 import { Request, Response } from 'express';
+import type { QualityLevel } from '@prisma/client';
 import assetsService from '../services/assets.service.js';
 import { sendSuccess, sendError } from '../utils/response.js';
 import logger from '../utils/logger.js';
@@ -71,13 +72,16 @@ export const downloadAsset = async (req: Request, res: Response) => {
   }
 };
 
+const QUALITY_LEVELS = ['ULTRA', 'HIGH', 'MEDIUM', 'LOW', 'MINIMAL'] as const;
+const isQualityLevel = (value: string): value is QualityLevel =>
+  (QUALITY_LEVELS as readonly string[]).includes(value);
+
 export const getAssetsByQuality = async (req: Request, res: Response) => {
   try {
     const qualityLevel = getStringParam(req.params.level).toUpperCase();
 
     // Validate quality level
-    const validLevels = ['ULTRA', 'HIGH', 'MEDIUM', 'LOW', 'MINIMAL'];
-    if (!validLevels.includes(qualityLevel)) {
+    if (!isQualityLevel(qualityLevel)) {
       sendError(res, 'Invalid quality level', 400);
       return;
     }

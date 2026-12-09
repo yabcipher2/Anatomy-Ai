@@ -12,11 +12,21 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:seed": "tsx prisma/seed.ts",
+    "prisma:seed:phase2c": "tsx prisma/seed-phase2c-heart.ts",
     "test": "vitest",
     "test:run": "vitest --run",
-    "lint": "eslint src --ext .ts"
+    "lint": "eslint src --ext .ts",
+    "prisma:seed:liver": "tsx prisma/seed-liver.ts",
+    "prisma:seed:brain": "tsx prisma/seed-brain.ts",
+    "prisma:seed:kidney": "tsx prisma/seed-kidney.ts",
+    "prisma:seed:skeleton": "tsx prisma/seed-skeleton.ts",
+    "prisma:seed:axial-lesson": "tsx prisma/seed-axial-skeleton-lesson.ts",
+    "prisma:seed:translations": "tsx prisma/seed-structure-translations.ts",
+    "prisma:seed:system-translations": "tsx prisma/seed-system-translations.ts",
+    "prisma:seed:topic-translations": "tsx prisma/seed-topic-translations.ts"
   },
   "dependencies": {
+    "@google/generative-ai": "^0.21.0",
     "@prisma/client": "^6.3.2",
     "bcryptjs": "^2.4.3",
     "cors": "^2.8.5",
@@ -28,8 +38,7 @@
     "jsonwebtoken": "^9.0.2",
     "morgan": "^1.10.0",
     "winston": "^3.17.1",
-    "zod": "^4.6.7",
-    "@google/generative-ai": "^0.21.0"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcryptjs": "^2.4.6",
@@ -38,11 +47,11 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/morgan": "^1.9.9",
     "@types/node": "^24.19.2",
+    "@types/supertest": "^6.0.2",
     "prisma": "^6.3.2",
-    "tsx": "^4.20.1",
-    "typescript": "^7.0.2",
-    "vitest": "^3.0.8",
     "supertest": "^7.1.0",
-    "@types/supertest": "^6.0.2"
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^3.0.8"
   }
 }

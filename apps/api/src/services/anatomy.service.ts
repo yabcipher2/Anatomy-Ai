@@ -1,4 +1,21 @@
+import { Prisma } from '@prisma/client';
+import type { ContentStatus, DifficultyLevel } from '@prisma/client';
 import prisma from '../config/database.js';
+import {
+  localizeStructure,
+  localizeSystem,
+  localizeTopic,
+  normalizeLanguage,
+  toLocalizedSystem,
+} from '../utils/localization.js';
+import {
+  collectLessonReferences,
+  findQuizBlock,
+  gradeQuiz,
+  lessonContentKey,
+  parseLessonDocument,
+  toPublicLessonDocument,
+} from './lessonContent.service.js';
 
 export interface PaginationParams {
   skip?: number;
@@ -39,8 +56,8 @@ export class AnatomySystemService {
   /**
    * Get all anatomy systems with optional pagination
    */
-  async getSystems(params: PaginationParams = {}) {
-    const { skip = 0, take = 10 } = params;
+  async getSystems(params: PaginationParams & { language?: string } = {}) {
+    const { skip = 0, take = 10, language = 'en' } = params;
 
     const systems = await prisma.anatomySystem.findMany({
       where: { isActive: true },
@@ -57,8 +74,10 @@ export class AnatomySystemService {
     });
 
     return {
+      // Names and descriptions come from the additive JSON columns; the English
+      // columns stay canonical and are reported through `nameEn`.
       systems: systems.map((s) => ({
-        ...s,
+        ...toLocalizedSystem(s as any, language),
         topicsCount: s._count.topics,
         _count: undefined,
       })),
@@ -74,7 +93,7 @@ export class AnatomySystemService {
   /**
    * Get a specific system by slug with its topics
    */
-  async getSystemBySlug(slug: string) {
+  async getSystemBySlug(slug: string, language: string = 'en') {
     const system = await prisma.anatomySystem.findUnique({
       where: { slug },
       include: {
@@ -93,39 +112,46 @@ export class AnatomySystemService {
       throw new Error(`System not found: ${slug}`);
     }
 
+    const { topics, _count, ...systemFields } = system;
+
     return {
-      ...system,
-      topicsCount: system._count.topics,
-      topics: system.topics.map((t) => ({
+      ...toLocalizedSystem(systemFields as any, language),
+      topicsCount: _count.topics,
+      topics: topics.map((t) => ({
         ...t,
         _count: undefined,
       })),
-      _count: undefined,
     };
   }
 
   /**
    * Get topics for a system with optional filtering
    */
-  async getTopicsBySystem(systemId: string, params: PaginationParams = {}) {
-    const { skip = 0, take = 10 } = params;
+  async getTopicsBySystem(
+    systemId: string,
+    params: PaginationParams & { language?: string } = {}
+  ) {
+    const { skip = 0, take = 10, language = 'en' } = params;
+
+    // Student-facing list: unpublished (DRAFT/REVIEW/APPROVED/ARCHIVED)
+    // topics must never appear.
+    const where = {
+      systemId,
+      isActive: true,
+      contentStatus: 'PUBLISHED' as const,
+    };
 
     const topics = await prisma.anatomyTopic.findMany({
-      where: {
-        systemId,
-        isActive: true,
-      },
+      where,
       skip,
       take: Math.min(take, 50),
       orderBy: { sortOrder: 'asc' },
     });
 
-    const total = await prisma.anatomyTopic.count({
-      where: { systemId, isActive: true },
-    });
+    const total = await prisma.anatomyTopic.count({ where });
 
     return {
-      topics,
+      topics: topics.map((topic) => this.formatTopic(topic as any, language)),
       pagination: {
         total,
         skip,
@@ -135,12 +161,35 @@ export class AnatomySystemService {
     };
   }
 
+  /** A topic row with its title/description served in the requested language. */
+  private formatTopic(topic: any, language: string) {
+    const { localizedTitles: _titles, translationReview: _review, ...rest } = topic;
+    const localized = localizeTopic(topic, language);
+    return {
+      ...rest,
+      title: localized.title,
+      titleEn: localized.titleEn,
+      description: localized.description,
+      localization: localized.localization,
+    };
+  }
+
   /**
    * Get topic detail by slug
    */
-  async getTopicBySlug(slug: string, language: string = 'en') {
-    const topic = await prisma.anatomyTopic.findUnique({
-      where: { slug },
+  async getTopicBySlug(
+    slug: string,
+    language: string = 'en',
+    options: { includeUnpublished?: boolean } = {}
+  ) {
+    // Public callers only ever see PUBLISHED, active topics. Admin preview is
+    // the single caller allowed to pass `includeUnpublished`.
+    const topic = await prisma.anatomyTopic.findFirst({
+      where: {
+        slug,
+        isActive: true,
+        ...(options.includeUnpublished ? {} : { contentStatus: 'PUBLISHED' as const }),
+      },
       include: {
         system: true,
       },
@@ -150,22 +199,210 @@ export class AnatomySystemService {
       throw new Error(`Topic not found: ${slug}`);
     }
 
+    const { system, localizedTitles: _titles, translationReview: _review, ...topicFields } =
+      topic;
+    const localized = localizeTopic(topic as any, language);
+
     return {
-      ...topic,
-      description: this.getLanguageContent(topic.description, language),
+      ...topicFields,
+      title: localized.title,
+      titleEn: localized.titleEn,
+      description: localized.description,
+      localization: localized.localization,
       content: this.getLanguageContent(topic.content, language),
+      lesson: await this.buildPublicLesson(topic.content, language),
+      system: system ? this.localizeSystemSummary(system, language) : null,
+    };
+  }
+
+  /**
+   * Structured lesson for a language, with every referenced structure and video
+   * resolved to a display name. Answer keys never leave the server: quizzes are
+   * graded by `checkQuizAnswer`. References that no longer resolve are returned
+   * with `available: false` so the UI can say so honestly.
+   */
+  private async buildPublicLesson(content: unknown, language: string) {
+    const raw =
+      content && typeof content === 'object' && !Array.isArray(content)
+        ? (content as Record<string, unknown>)
+        : {};
+    const requestedLanguage = normalizeLanguage(language);
+    const requested = parseLessonDocument(raw[requestedLanguage]);
+    const english = parseLessonDocument(raw.en);
+    const doc = requested ?? english;
+    if (!doc || doc.blocks.length === 0) return null;
+
+    const { structureIds, videoLessonIds } = collectLessonReferences(doc);
+    const structureRows = structureIds.length
+      ? await prisma.anatomicalStructure.findMany({
+          where: { id: { in: structureIds } },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            systemId: true,
+            isActive: true,
+            deletedAt: true,
+          },
+        })
+      : [];
+    const videoRows = videoLessonIds.length
+      ? await prisma.videoLesson.findMany({
+          where: { id: { in: videoLessonIds } },
+          select: {
+            id: true,
+            slug: true,
+            title: true,
+            durationSeconds: true,
+            thumbnailUrl: true,
+            contentStatus: true,
+            archivedAt: true,
+          },
+        })
+      : [];
+
+    return {
+      document: toPublicLessonDocument(doc),
+      language: requested ? requestedLanguage : 'en',
+      fallbackToEnglish: !requested && Boolean(english),
+      revision: lessonContentKey(doc),
+      references: {
+        structures: structureRows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          slug: row.slug,
+          systemId: row.systemId,
+          available: Boolean(row.isActive && !row.deletedAt),
+        })),
+        videos: videoRows.map((row) => ({
+          id: row.id,
+          slug: row.slug,
+          title: this.localizeVideoTitle(row.title, requestedLanguage),
+          durationSeconds: row.durationSeconds,
+          thumbnailUrl: row.thumbnailUrl,
+          available: Boolean(row.contentStatus === 'PUBLISHED' && !row.archivedAt),
+        })),
+      },
+    };
+  }
+
+  /** VideoLessons store localized titles as `{ en: "…", fr: "…" }`. */
+  private localizeVideoTitle(title: unknown, language: string): string {
+    if (typeof title === 'string') return title;
+    if (!title || typeof title !== 'object' || Array.isArray(title)) return '';
+    const map = title as Record<string, unknown>;
+    const value = map[language] ?? map.en;
+    return typeof value === 'string' ? value : '';
+  }
+
+  /**
+   * Grade one quiz block of a published lesson. Only published topics expose
+   * quizzes, and only option ids that belong to the question are counted.
+   */
+  async checkQuizAnswer(
+    slug: string,
+    blockId: string,
+    language: string,
+    answers: Record<string, string[]>,
+    userId?: string
+  ) {
+    const topic = await prisma.anatomyTopic.findFirst({
+      where: { slug, isActive: true, contentStatus: 'PUBLISHED' },
+      select: { id: true, content: true },
+    });
+    if (!topic) throw new Error(`Topic not found: ${slug}`);
+
+    const raw =
+      topic.content && typeof topic.content === 'object' && !Array.isArray(topic.content)
+        ? (topic.content as Record<string, unknown>)
+        : {};
+    const requestedLanguage = normalizeLanguage(language);
+    const doc = parseLessonDocument(raw[requestedLanguage]) ?? parseLessonDocument(raw.en);
+    const block = doc ? findQuizBlock(doc, blockId) : null;
+    if (!block) throw new Error(`Quiz not found: ${blockId}`);
+
+    const result = gradeQuiz(block, answers);
+
+    // Anonymous attempts are graded but never stored. A signed-in student gets
+    // an append-only attempt row; the score always comes from the server grade.
+    if (!userId) return { ...result, attempt: null };
+
+    const attempt = await this.recordQuizAttempt(userId, topic.id, block.id, answers, result);
+    return { ...result, attempt };
+  }
+
+  /**
+   * Store one attempt. Attempt numbers are per student, topic and quiz block;
+   * a concurrent insert that loses the unique constraint is retried once with
+   * the next number, so no earlier attempt is ever overwritten.
+   */
+  private async recordQuizAttempt(
+    userId: string,
+    topicId: string,
+    quizBlockId: string,
+    answers: Record<string, string[]>,
+    result: { total: number; correctCount: number }
+  ) {
+    const percentage = result.total > 0 ? Math.round((result.correctCount / result.total) * 100) : 0;
+
+    for (let tryIndex = 0; tryIndex < 3; tryIndex += 1) {
+      try {
+        return await prisma.$transaction(async (tx) => {
+          const previous = await tx.quizAttempt.count({
+            where: { userId, topicId, quizBlockId },
+          });
+          return tx.quizAttempt.create({
+            data: {
+              userId,
+              topicId,
+              quizBlockId,
+              attemptNumber: previous + 1,
+              answers,
+              score: result.correctCount,
+              maxScore: result.total,
+              percentage,
+              correctCount: result.correctCount,
+              incorrectCount: Math.max(0, result.total - result.correctCount),
+            },
+          });
+        });
+      } catch (error) {
+        const conflict =
+          error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';
+        if (!conflict || tryIndex === 2) throw error;
+      }
+    }
+
+    throw new Error('Could not record quiz attempt');
+  }
+
+  /** A system reference as embedded in topic/structure payloads. */
+  private localizeSystemSummary(
+    system: { id: string; slug: string; name: string; description?: string | null } & Record<string, unknown>,
+    language: string
+  ) {
+    const localized = localizeSystem(system as any, language);
+    return {
+      id: system.id,
+      slug: system.slug,
+      name: localized.name,
+      nameEn: localized.nameEn,
+      description: localized.description,
+      localization: localized.localization,
     };
   }
 
   /**
    * Helper to extract language-specific content from Json field
    */
-  private getLanguageContent(
-    content: Record<string, string> | null,
-    language: string
-  ): string | null {
+  private getLanguageContent(content: unknown, language: string): string | null {
     if (!content) return null;
-    return content[language] || content['en'] || null;
+    if (typeof content === 'string') return content;
+    if (typeof content !== 'object') return null;
+
+    const localized = content as Record<string, unknown>;
+    const value = localized[language] ?? localized['en'];
+    return typeof value === 'string' ? value : null;
   }
 
   /**
@@ -246,7 +483,7 @@ export class AnatomySystemService {
     slug: string;
     description?: Record<string, string>;
     content?: Record<string, string>;
-    difficulty?: string;
+    difficulty?: DifficultyLevel;
     imageUrl?: string;
     videoUrl?: string;
     sortOrder?: number;
@@ -296,12 +533,12 @@ export class AnatomySystemService {
       slug?: string;
       description?: Record<string, string>;
       content?: Record<string, string>;
-      difficulty?: string;
+      difficulty?: DifficultyLevel;
       imageUrl?: string;
       videoUrl?: string;
       has3DContent?: boolean;
       hasAnimation?: boolean;
-      contentStatus?: string;
+      contentStatus?: ContentStatus;
       sortOrder?: number;
     }
   ) {
@@ -350,19 +587,83 @@ export class AnatomySystemService {
   }
 
   /**
-   * Get structures for a topic
+   * Get structures for a topic.
+   *
+   * A topic points at one anatomical structure through `structureId`, so the
+   * endpoint returns that structure rather than the whole catalogue. These are
+   * public student responses, so only active, non-deleted, PUBLISHED structures
+   * are returned (`isPublished` does not exist on AnatomicalStructure).
    */
-  async getTopicStructures(topicId: string) {
-    const structures = await prisma.anatomicalStructure.findMany({
-      where: { isPublished: true },
-      include: {
-        system: { select: { id: true, name: true } },
-        assets: { where: { isActive: true }, take: 1 },
-      },
-      orderBy: { sortOrder: 'asc' },
+  async getTopicStructures(
+    topicId: string,
+    options: { language?: string; skip?: number; take?: number } = {}
+  ) {
+    const { language = 'en', skip = 0, take = 50 } = options;
+
+    const topic = await prisma.anatomyTopic.findUnique({
+      where: { slug: topicId },
+      select: { structureId: true },
     });
 
-    return structures;
+    if (!topic?.structureId) {
+      return [];
+    }
+
+    const structures = await prisma.anatomicalStructure.findMany({
+      where: {
+        id: topic.structureId,
+        isActive: true,
+        deletedAt: null,
+        contentStatus: 'PUBLISHED',
+      },
+      include: {
+        system: {
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            description: true,
+            localizedNames: true,
+            localizedDescriptions: true,
+            translationReview: true,
+          },
+        },
+        // Structures link assets through `structureAssets`; only published,
+        // active, non-deleted assets are exposed.
+        structureAssets: {
+          where: {
+            asset: { isActive: true, contentStatus: 'PUBLISHED', deletedAt: null },
+          },
+          select: { id: true, assetId: true, assetRole: true, isDefault: true, sortOrder: true },
+          orderBy: { sortOrder: 'asc' },
+          take: 1,
+        },
+      },
+      orderBy: { sortOrder: 'asc' },
+      skip: Math.max(0, skip),
+      take: Math.min(Math.max(1, take), 100),
+    });
+
+    // `assets` keeps the key the endpoint always intended to return, while the
+    // text fields honour the requested language. Structure names were plain
+    // columns until the additive `localizedNames` JSON arrived, so they are
+    // localized here too instead of being served in English only.
+    return structures.map(({ structureAssets, ...structure }) => {
+      const { localizedNames: _names, translationReview: _review, system, ...rest } = structure as any;
+      const localized = localizeStructure(structure as any, language);
+      return {
+        ...rest,
+        system: system ? this.localizeSystemSummary(system, language) : null,
+        name: localized.name,
+        nameEn: localized.nameEn,
+        commonName: localized.commonName,
+        description: localized.description,
+        function: localized.function,
+        clinicalRelevance: localized.clinicalRelevance,
+        localization: localized.localization,
+        assets: structureAssets,
+      };
+    });
   }
 }
 

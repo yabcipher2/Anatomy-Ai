@@ -1,4 +1,19 @@
 import prisma from '../config/database.js';
+import {
+  localizeStructure,
+  localizeSystem,
+} from '../utils/localization.js';
+
+/** Columns a localized system reference needs (plus its English record). */
+const SYSTEM_REFERENCE_SELECT = {
+  id: true,
+  name: true,
+  slug: true,
+  description: true,
+  localizedNames: true,
+  localizedDescriptions: true,
+  translationReview: true,
+} as const;
 
 export interface PaginationParams {
   skip?: number;
@@ -24,9 +39,12 @@ export class StructuresService {
       language = 'en',
     } = params;
 
+    // Public endpoints: drafts, review and archived structures must never be
+    // listed, so `contentStatus` is filtered alongside the soft-delete flags.
     const where: any = {
       isActive: true,
       deletedAt: null,
+      contentStatus: 'PUBLISHED',
     };
 
     if (scaleLevel) {
@@ -40,7 +58,7 @@ export class StructuresService {
     const structures = await prisma.anatomicalStructure.findMany({
       where,
       include: {
-        system: { select: { id: true, name: true, slug: true } },
+        system: { select: SYSTEM_REFERENCE_SELECT },
         _count: {
           select: {
             children: true,
@@ -71,16 +89,18 @@ export class StructuresService {
    * Get a specific structure by slug with all details
    */
   async getStructureBySlug(slug: string, language: string = 'en') {
-    const structure = await prisma.anatomicalStructure.findUnique({
-      where: { slug },
+    const structure = await prisma.anatomicalStructure.findFirst({
+      where: { slug, isActive: true, deletedAt: null, contentStatus: 'PUBLISHED' },
       include: {
-        system: { select: { id: true, name: true, slug: true } },
+        system: { select: SYSTEM_REFERENCE_SELECT },
         parent: {
           select: {
             id: true,
             name: true,
             slug: true,
             scaleLevel: true,
+            commonName: true,
+            localizedNames: true,
           },
         },
         children: {
@@ -90,8 +110,12 @@ export class StructuresService {
             name: true,
             slug: true,
             scaleLevel: true,
+            commonName: true,
             defaultColor: true,
             sortOrder: true,
+            description: true,
+            localizedNames: true,
+            translationReview: true,
           },
           orderBy: { sortOrder: 'asc' },
         },
@@ -138,8 +162,9 @@ export class StructuresService {
             showLine: true,
           },
         },
+        // `CameraPreset` has no `isActive` column (only `isDefault`), so the
+        // include must not filter on it — that made every detail request fail.
         cameraPresets: {
-          where: { isActive: true },
           select: {
             id: true,
             name: true,
@@ -174,9 +199,14 @@ export class StructuresService {
    * Get direct child structures (for zoom navigation)
    */
   async getStructureChildren(parentSlug: string, language: string = 'en') {
-    const parent = await prisma.anatomicalStructure.findUnique({
-      where: { slug: parentSlug },
-      select: { id: true, name: true, slug: true },
+    const parent = await prisma.anatomicalStructure.findFirst({
+      where: {
+        slug: parentSlug,
+        isActive: true,
+        deletedAt: null,
+        contentStatus: 'PUBLISHED',
+      },
+      select: { id: true, name: true, slug: true, commonName: true, localizedNames: true },
     });
 
     if (!parent) {
@@ -188,6 +218,7 @@ export class StructuresService {
         parentId: parent.id,
         isActive: true,
         deletedAt: null,
+        contentStatus: 'PUBLISHED',
       },
       include: {
         _count: {
@@ -205,25 +236,37 @@ export class StructuresService {
       orderBy: { sortOrder: 'asc' },
     });
 
+    const localizedParent = localizeStructure(parent as any, language);
+
     return {
       parent: {
         id: parent.id,
-        name: parent.name,
+        name: localizedParent.name,
+        nameEn: localizedParent.nameEn,
         slug: parent.slug,
+        commonName: localizedParent.commonName,
+        localization: localizedParent.localization,
       },
-      children: children.map((c) => ({
-        id: c.id,
-        name: c.name,
-        slug: c.slug,
-        scaleLevel: c.scaleLevel,
-        defaultColor: c.defaultColor,
-        description: this.getLanguageContent(c.description, language),
-        hasAssets: c.structureAssets.length > 0,
-        assetCount: c._count.structureAssets,
-        childCount: c._count.children,
-        sortOrder: c.sortOrder,
-      })),
+      children: children.map((c) => {
+        const localized = localizeStructure(c as any, language);
+        return {
+          id: c.id,
+          name: localized.name,
+          nameEn: localized.nameEn,
+          slug: c.slug,
+          scaleLevel: c.scaleLevel,
+          defaultColor: c.defaultColor,
+          description: localized.description,
+          commonName: localized.commonName,
+          localization: localized.localization,
+          hasAssets: c.structureAssets.length > 0,
+          assetCount: c._count.structureAssets,
+          childCount: c._count.children,
+          sortOrder: c.sortOrder,
+        };
+      }),
       count: children.length,
+      localization: localizedParent.localization,
     };
   }
 
@@ -231,8 +274,8 @@ export class StructuresService {
    * Get full hierarchy tree of a structure and all descendants
    */
   async getStructureHierarchy(rootSlug: string, language: string = 'en') {
-    const root = await prisma.anatomicalStructure.findUnique({
-      where: { slug: rootSlug },
+    const root = await prisma.anatomicalStructure.findFirst({
+      where: { slug: rootSlug, isActive: true, deletedAt: null, contentStatus: 'PUBLISHED' },
     });
 
     if (!root) {
@@ -245,41 +288,55 @@ export class StructuresService {
           parentId,
           isActive: true,
           deletedAt: null,
+          contentStatus: 'PUBLISHED',
         },
         select: {
           id: true,
           name: true,
           slug: true,
           scaleLevel: true,
+          commonName: true,
           defaultColor: true,
           sortOrder: true,
+          localizedNames: true,
+          translationReview: true,
         },
         orderBy: { sortOrder: 'asc' },
       });
 
       const childrenWithGrandchildren = await Promise.all(
-        children.map(async (child) => ({
-          ...child,
-          children: depth < 3 ? await buildTree(child.id, depth + 1) : [],
-          depth: depth + 1,
-        }))
+        children.map(async (child) => {
+          const { localizedNames: _names, translationReview: _review, ...fields } = child;
+          const localized = localizeStructure(child as any, language);
+          return {
+            ...fields,
+            name: localized.name,
+            nameEn: localized.nameEn,
+            commonName: localized.commonName,
+            children: depth < 3 ? await buildTree(child.id, depth + 1) : [],
+            depth: depth + 1,
+          };
+        })
       );
 
       return childrenWithGrandchildren;
     };
 
     const tree = await buildTree(root.id);
+    const localizedRoot = localizeStructure(root as any, language);
 
     return {
       root: {
         id: root.id,
-        name: root.name,
+        name: localizedRoot.name,
+        nameEn: localizedRoot.nameEn,
         slug: root.slug,
         scaleLevel: root.scaleLevel,
         children: tree,
         depth: 0,
       },
       maxDepth: tree.length > 0 ? 3 : 0,
+      localization: localizedRoot.localization,
     };
   }
 
@@ -291,9 +348,9 @@ export class StructuresService {
     qualityLevel?: string,
     language: string = 'en'
   ) {
-    const structure = await prisma.anatomicalStructure.findUnique({
-      where: { slug },
-      select: { id: true, name: true, slug: true },
+    const structure = await prisma.anatomicalStructure.findFirst({
+      where: { slug, isActive: true, deletedAt: null, contentStatus: 'PUBLISHED' },
+      select: { id: true, name: true, slug: true, commonName: true, localizedNames: true },
     });
 
     if (!structure) {
@@ -349,7 +406,8 @@ export class StructuresService {
     return {
       structure: {
         id: structure.id,
-        name: structure.name,
+        name: localizeStructure(structure as any, language).name,
+        nameEn: structure.name,
         slug: structure.slug,
       },
       assets: assets.map((sa) => ({
@@ -365,9 +423,9 @@ export class StructuresService {
    * Get text labels for a structure (positioned in 3D space)
    */
   async getStructureLabels(slug: string, language: string = 'en') {
-    const structure = await prisma.anatomicalStructure.findUnique({
-      where: { slug },
-      select: { id: true, name: true, slug: true },
+    const structure = await prisma.anatomicalStructure.findFirst({
+      where: { slug, isActive: true, deletedAt: null, contentStatus: 'PUBLISHED' },
+      select: { id: true, name: true, slug: true, commonName: true, localizedNames: true },
     });
 
     if (!structure) {
@@ -396,7 +454,8 @@ export class StructuresService {
     return {
       structure: {
         id: structure.id,
-        name: structure.name,
+        name: localizeStructure(structure as any, language).name,
+        nameEn: structure.name,
         slug: structure.slug,
       },
       labels: labels.map((label) => ({
@@ -411,8 +470,8 @@ export class StructuresService {
    * Get camera presets for a structure
    */
   async getStructureCameras(slug: string) {
-    const structure = await prisma.anatomicalStructure.findUnique({
-      where: { slug },
+    const structure = await prisma.anatomicalStructure.findFirst({
+      where: { slug, isActive: true, deletedAt: null, contentStatus: 'PUBLISHED' },
       select: { id: true, name: true, slug: true },
     });
 
@@ -452,8 +511,8 @@ export class StructuresService {
    * Get animations for a structure
    */
   async getStructureAnimations(slug: string, language: string = 'en') {
-    const structure = await prisma.anatomicalStructure.findUnique({
-      where: { slug },
+    const structure = await prisma.anatomicalStructure.findFirst({
+      where: { slug, isActive: true, deletedAt: null, contentStatus: 'PUBLISHED' },
       select: { id: true, name: true, slug: true },
     });
 
@@ -490,7 +549,8 @@ export class StructuresService {
     return {
       structure: {
         id: structure.id,
-        name: structure.name,
+        name: localizeStructure(structure as any, language).name,
+        nameEn: structure.name,
         slug: structure.slug,
       },
       animations: animations.map((anim) => ({
@@ -516,6 +576,19 @@ export class StructuresService {
     };
   }
 
+  /** The owning system, localized through its additive JSON columns. */
+  private formatSystemReference(system: any, language: string) {
+    const localized = localizeSystem(system, language);
+    return {
+      id: system.id,
+      slug: system.slug,
+      name: localized.name,
+      nameEn: localized.nameEn,
+      description: localized.description,
+      localization: localized.localization,
+    };
+  }
+
   /**
    * Helper to extract language-specific content from Json field
    */
@@ -531,19 +604,25 @@ export class StructuresService {
    * Format structure for list response
    */
   private formatStructure(structure: any, language: string) {
+    const localized = localizeStructure(structure, language);
     return {
       id: structure.id,
-      name: structure.name,
+      name: localized.name,
+      nameEn: localized.nameEn,
       slug: structure.slug,
       scaleLevel: structure.scaleLevel,
-      description: this.getLanguageContent(structure.description, language),
-      function: this.getLanguageContent(structure.function, language),
+      commonName: localized.commonName,
+      description: localized.description,
+      function: localized.function,
+      localization: localized.localization,
       defaultColor: structure.defaultColor,
       opacity: structure.opacity,
       isInteractive: structure.isInteractive,
       isSelectable: structure.isSelectable,
       hasLabels: structure.hasLabels,
-      system: structure.system,
+      system: structure.system
+        ? this.formatSystemReference(structure.system, language)
+        : null,
       childCount: structure._count.children,
       assetCount: structure._count.structureAssets,
       labelCount: structure._count.labels,
@@ -556,16 +635,23 @@ export class StructuresService {
    * Format structure detail for single response
    */
   private formatStructureDetail(structure: any, language: string) {
+    const localized = localizeStructure(structure, language);
+    const localizedParent = structure.parent
+      ? localizeStructure(structure.parent, language)
+      : null;
+
     return {
       id: structure.id,
-      name: structure.name,
+      name: localized.name,
+      nameEn: localized.nameEn,
       slug: structure.slug,
       scientificName: structure.scientificName,
-      commonName: structure.commonName,
+      commonName: localized.commonName,
       scaleLevel: structure.scaleLevel,
-      description: this.getLanguageContent(structure.description, language),
-      function: this.getLanguageContent(structure.function, language),
-      clinicalRelevance: this.getLanguageContent(structure.clinicalRelevance, language),
+      description: localized.description,
+      function: localized.function,
+      clinicalRelevance: localized.clinicalRelevance,
+      localization: localized.localization,
       defaultColor: structure.defaultColor,
       opacity: structure.opacity,
       isInteractive: structure.isInteractive,
@@ -574,9 +660,34 @@ export class StructuresService {
       contentStatus: structure.contentStatus,
       scientificSource: structure.scientificSource,
       sortOrder: structure.sortOrder,
-      system: structure.system,
-      parent: structure.parent,
-      children: structure.children,
+      system: structure.system
+        ? this.formatSystemReference(structure.system, language)
+        : null,
+      parent: localizedParent
+        ? {
+            id: structure.parent.id,
+            name: localizedParent.name,
+            nameEn: localizedParent.nameEn,
+            slug: structure.parent.slug,
+            scaleLevel: structure.parent.scaleLevel,
+            commonName: localizedParent.commonName,
+          }
+        : null,
+      children: structure.children.map((child: any) => {
+        const localizedChild = localizeStructure(child, language);
+        return {
+          id: child.id,
+          name: localizedChild.name,
+          nameEn: localizedChild.nameEn,
+          slug: child.slug,
+          scaleLevel: child.scaleLevel,
+          commonName: localizedChild.commonName,
+          description: localizedChild.description,
+          defaultColor: child.defaultColor,
+          sortOrder: child.sortOrder,
+          localization: localizedChild.localization,
+        };
+      }),
       assets: structure.structureAssets.map((sa: any) => ({
         ...sa.asset,
         assetRole: sa.assetRole,

@@ -2,14 +2,18 @@ import { useQuery } from '@tanstack/react-query';
 import api from '../../lib/api';
 import type { AnatomySystem, ApiResponse } from '../../types';
 
+// The API paginates with `skip`/`take` (default 10, max 50).
 export interface GetSystemsParams {
   page?: number;
-  limit?: number;
+  take?: number;
   skip?: number;
+  /** Content language of the returned names and descriptions. */
+  language?: string;
 }
 
+// GET /systems returns the list under `systems`, not `data`.
 export interface SystemsResponse {
-  data: AnatomySystem[];
+  systems: AnatomySystem[];
   pagination?: {
     total: number;
     page: number;
@@ -32,13 +36,14 @@ export const useSystems = (params?: GetSystemsParams) => {
   });
 };
 
-export const useSystem = (systemId: string | undefined) => {
+export const useSystem = (systemId: string | undefined, language: string = 'en') => {
   return useQuery({
-    queryKey: ['systems', systemId],
+    queryKey: ['system', systemId, language],
     queryFn: async () => {
       if (!systemId) throw new Error('System ID is required');
       const response = await api.get<ApiResponse<AnatomySystem>>(
-        `/systems/${systemId}`
+        `/systems/${systemId}`,
+        { params: { language } }
       );
       return response.data.data;
     },

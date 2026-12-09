@@ -14,9 +14,9 @@ const difficultyLabels: Record<DifficultyLevel, string> = {
 };
 
 export const TopicsPage = () => {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const navigate = useNavigate();
-  const { data: topics, isLoading } = useTopics();
+  const { data: topics, isLoading } = useTopics({ language: i18n.language });
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDifficulty, setSelectedDifficulty] = useState<
     DifficultyLevel | 'ALL'
@@ -44,10 +44,10 @@ export const TopicsPage = () => {
     <div className="space-y-8">
       {/* Header */}
       <div>
-        <h1 className="text-4xl font-bold text-gray-900 mb-2">
+        <h1 className="text-2xl font-bold text-white sm:text-3xl lg:text-4xl">
           {t('nav.topics', { defaultValue: 'Topics' })}
         </h1>
-        <p className="text-lg text-gray-600">
+        <p className="mt-2 text-sm text-slate-400 sm:text-base">
           {t('topics.description') ||
             'Browse all anatomical topics organized by complexity level.'}
         </p>
@@ -57,19 +57,19 @@ export const TopicsPage = () => {
       <div className="space-y-4">
         {/* Search Input */}
         <div className="relative">
-          <Search className="absolute left-3 top-3 text-gray-400" size={20} />
+          <Search className="absolute start-3 top-3 text-slate-500" size={20} aria-hidden="true" />
           <Input
             type="text"
             placeholder={t('common.search', { defaultValue: 'Search...' })}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="pl-10"
+            className="ps-10"
           />
         </div>
 
         {/* Difficulty Filter */}
         <div className="flex flex-wrap gap-2">
-          <div className="text-sm font-medium text-gray-700 w-full flex items-center gap-2">
+          <div className="flex w-full items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-slate-500">
             <Filter size={16} />
             {t('topics.filterByDifficulty', {
               defaultValue: 'Filter by Difficulty',
@@ -81,10 +81,10 @@ export const TopicsPage = () => {
                 <button
                   key={difficulty}
                   onClick={() => setSelectedDifficulty(difficulty)}
-                  className={`px-4 py-2 rounded-full font-medium transition-all ${
+                  className={`rounded-full px-4 py-2 text-sm font-medium transition-colors ${
                     selectedDifficulty === difficulty
-                      ? 'bg-blue-600 text-white shadow-md'
-                      : 'bg-gray-200 text-gray-800 hover:bg-gray-300'
+                      ? 'bg-cyan-400/15 text-cyan-100 ring-1 ring-inset ring-cyan-400/30'
+                      : 'border border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08]'
                   }`}
                 >
                   {difficulty === 'ALL'
@@ -97,7 +97,7 @@ export const TopicsPage = () => {
         </div>
 
         {/* Results Count */}
-        <p className="text-sm text-gray-600">
+        <p className="text-sm text-slate-500">
           {t('topics.showing', {
             count: filteredTopics.length,
             defaultValue: `Showing ${filteredTopics.length} topic${
@@ -134,12 +134,12 @@ export const TopicsPage = () => {
                   <div className="flex items-start justify-between gap-4">
                     {/* Content */}
                     <div className="flex-1 min-w-0">
-                      <h3 className="text-lg font-semibold text-gray-900 mb-1">
+                      <h3 className="mb-1 text-base font-semibold text-white">
                         {topic.title}
                       </h3>
                       {topic.description &&
                         typeof topic.description === 'string' && (
-                          <p className="text-sm text-gray-600 line-clamp-2">
+                          <p className="text-sm text-slate-400 line-clamp-2">
                             {topic.description}
                           </p>
                         )}
@@ -147,17 +147,25 @@ export const TopicsPage = () => {
 
                     {/* Badges */}
                     <div className="flex flex-col gap-2 items-end">
-                      <Badge variant="primary" size="sm">
+                      <Badge
+                        variant="primary"
+                        size="sm"
+                        className="border border-cyan-400/30 bg-cyan-400/10 text-cyan-200"
+                      >
                         {topic.system?.name}
                       </Badge>
-                      <Badge variant="primary" size="sm">
+                      <Badge
+                        variant="secondary"
+                        size="sm"
+                        className="border border-white/10 bg-white/[0.06] text-slate-300"
+                      >
                         {t(difficultyLabels[topic.difficulty as DifficultyLevel])}
                       </Badge>
                     </div>
                   </div>
 
                   {/* Meta Info */}
-                  <div className="flex flex-wrap gap-4 text-xs text-gray-500 border-t pt-3">
+                  <div className="flex flex-wrap gap-4 border-t border-white/[0.07] pt-3 text-xs text-slate-500">
                     {topic.has3DContent && (
                       <span className="flex items-center gap-1">
                         <span className="w-2 h-2 bg-blue-500 rounded-full" />
@@ -187,7 +195,7 @@ export const TopicsPage = () => {
       ) : (
         <Card>
           <CardBody className="text-center py-12">
-            <p className="text-gray-600 mb-4">
+            <p className="mb-4 text-sm text-slate-400">
               {t('topics.noTopicsFound', {
                 defaultValue: 'No topics found matching your criteria.',
               })}

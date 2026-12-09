@@ -20,11 +20,38 @@ export interface SearchResult {
       pagination: { total: number; skip: number; take: number; hasMore: boolean };
     };
     topics?: {
-      results: Array<{ id: string; title: string; difficulty: string }>;
+      results: Array<{
+        id: string;
+        title: string;
+        titleEn?: string | null;
+        slug?: string;
+        description?: string | null;
+        difficulty: string;
+        localization?: {
+          requestedLanguage: string;
+          contentLanguage: string;
+          fallbackFields: string[];
+          translation: { status: string } | null;
+        } | null;
+      }>;
       pagination: { total: number; skip: number; take: number; hasMore: boolean };
     };
     structures?: {
-      results: Array<{ id: string; name: string; scaleLevel: string }>;
+      results: Array<{
+        id: string;
+        name: string;
+        nameEn?: string | null;
+        slug: string;
+        description?: string | null;
+        systemId?: string | null;
+        scaleLevel: string;
+        localization?: {
+          requestedLanguage: string;
+          contentLanguage: string;
+          fallbackFields: string[];
+          translation: { status: string } | null;
+        } | null;
+      }>;
       pagination: { total: number; skip: number; take: number; hasMore: boolean };
     };
   };

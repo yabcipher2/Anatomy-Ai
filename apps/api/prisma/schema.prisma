@@ -15,6 +15,26 @@ enum UserRole {
   STUDENT
   ADMIN
   SUPER_ADMIN
+  /// Writes and edits assigned lesson content. Cannot approve or publish.
+  CONTENT_AUTHOR
+  /// Decides scientific reviews for assigned topics.
+  SCIENTIFIC_REVIEWER
+  /// Decides translation reviews for assigned languages and topics.
+  TRANSLATION_REVIEWER
+}
+
+/// What kind of review a user is assigned to perform.
+enum ReviewAssignmentKind {
+  SCIENTIFIC
+  TRANSLATION
+}
+
+/// Append-only audit actions. Every row records who did what, when and why.
+enum ReviewEventAction {
+  ROLE_CHANGED
+  REVIEWER_ASSIGNED
+  REVIEWER_DEACTIVATED
+  SEPARATION_OF_DUTIES_OVERRIDE
 }
 
 enum DifficultyLevel {
@@ -47,6 +67,13 @@ enum ContentStatus {
   ARCHIVED
 }
 
+enum VideoProvider {
+  FILE
+  HLS
+  YOUTUBE
+  VIMEO
+}
+
 enum QualityLevel {
   ULTRA
   HIGH
@@ -77,20 +104,26 @@ enum AnimationType {
 // ============================================
 
 model User {
-  id                String    @id @default(cuid())
+  id                String   @id @default(cuid())
   fullName          String
-  email             String    @unique
+  email             String   @unique
   passwordHash      String
-  role              UserRole  @default(STUDENT)
-  preferredLanguage String    @default("en")
+  role              UserRole @default(STUDENT)
+  preferredLanguage String   @default("en")
   profileImage      String?
-  isActive          Boolean   @default(true)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  learningProgress      LearningProgress[]
-  explorationSessions   ExplorationSession[]
-  preferredQuality      QualityLevel @default(MEDIUM)
+  learningProgress    LearningProgress[]
+  quizAttempts        QuizAttempt[]
+  explorationSessions ExplorationSession[]
+  videoProgress       VideoLessonProgress[]
+  preferredQuality    QualityLevel          @default(MEDIUM)
+
+  reviewAssignments ReviewAssignment[] @relation("ReviewAssignmentUser")
+  grantedAssignments ReviewAssignment[] @relation("ReviewAssignmentCreator")
+  reviewEvents      ReviewEvent[]
 
   @@index([email])
   @@index([role])
@@ -102,16 +135,23 @@ model AnatomySystem {
   name        String   @unique
   slug        String   @unique
   description String?
+  /// Draft display names per locale: `{ "fr": "Système squelettique" }`.
+  localizedNames        Json?
+  /// Draft descriptions per locale: `{ "fr": "Étude des os…" }`.
+  localizedDescriptions Json?
+  /// Review state per locale, same contract as AnatomicalStructure.translationReview.
+  translationReview     Json?
   iconName    String?
   sortOrder   Int      @default(0)
   isActive    Boolean  @default(true)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  topics              AnatomyTopic[]
-  structures          AnatomicalStructure[]
-  cameraPresets       CameraPreset[]
-  systemAssets        SystemAsset[]
+  topics        AnatomyTopic[]
+  structures    AnatomicalStructure[]
+  cameraPresets CameraPreset[]
+  systemAssets  SystemAsset[]
+  videoLessons  VideoLesson[]
 
   @@index([slug])
   @@index([isActive])
@@ -119,36 +159,50 @@ model AnatomySystem {
 }
 
 model AnatomyTopic {
-  id                    String          @id @default(cuid())
-  systemId              String
-  title                 String
-  slug                  String          @unique
-  description           Json?
-  content               Json?
-  difficulty            DifficultyLevel @default(BEGINNER)
-  imageUrl              String?
-  videoUrl              String?
-  sortOrder             Int             @default(0)
-  isActive              Boolean         @default(true)
-  
-  structureId           String?
-  has3DContent          Boolean         @default(false)
-  hasAnimation          Boolean         @default(false)
-  recommendedScaleLevel ScaleLevel?
-  
-  contentStatus         ContentStatus   @default(DRAFT)
-  reviewedBy            String?
-  reviewedAt            DateTime?
-  publishedAt           DateTime?
-  
-  createdAt             DateTime        @default(now())
-  updatedAt             DateTime        @updatedAt
+  id          String          @id @default(cuid())
+  systemId    String
+  title       String
+  slug        String          @unique
+  /// Draft titles per locale: `{ "fr": "Introduction au système squelettique" }`.
+  /// `title` stays the canonical English record.
+  localizedTitles Json?
+  /// Draft review state per locale, same contract as AnatomySystem.
+  translationReview Json?
+  /// Description is already `{ "en": "…", "fr": "…" }`; drafts are merged in.
+  description Json?
+  content     Json?
+  difficulty  DifficultyLevel @default(BEGINNER)
+  imageUrl    String?
+  videoUrl    String?
+  sortOrder   Int             @default(0)
+  isActive    Boolean         @default(true)
 
-  system                AnatomySystem   @relation(fields: [systemId], references: [id], onDelete: Cascade)
-  structure             AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: SetNull)
-  learningProgress      LearningProgress[]
-  topicAssets           TopicAsset[]
-  animations            Animation[]
+  structureId           String?
+  has3DContent          Boolean     @default(false)
+  hasAnimation          Boolean     @default(false)
+  recommendedScaleLevel ScaleLevel?
+
+  contentStatus ContentStatus @default(DRAFT)
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  publishedAt   DateTime?
+  /// Set on topics published before the review workflow existed. It records the
+  /// legacy status only: it is not a scientific approval and never changes
+  /// `contentStatus` or `publishedAt`.
+  grandfatheredAt   DateTime?
+  grandfatheredNote String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  system           AnatomySystem        @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  structure        AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: SetNull)
+  learningProgress LearningProgress[]
+  quizAttempts     QuizAttempt[]
+  topicAssets      TopicAsset[]
+  animations       Animation[]
+  videoLessons     VideoLesson[]
+  reviewAssignments ReviewAssignment[]
 
   @@index([systemId])
   @@index([slug])
@@ -164,9 +218,16 @@ model LearningProgress {
   userId             String
   topicId            String
   completionStatus   CompletionStatus @default(NOT_STARTED)
+  /// Derived on the server from the published lesson blocks, never from the client.
   progressPercentage Int              @default(0)
+  /// When the student first opened the lesson.
+  startedAt          DateTime?
   lastAccessedAt     DateTime         @default(now())
   completedAt        DateTime?
+  /// Last lesson block the student opened, so a lesson can resume in place.
+  lastBlockId        String?
+  /// Lesson block ids the student marked as complete (a subset of the lesson).
+  completedBlockIds  String[]         @default([])
   createdAt          DateTime         @default(now())
   updatedAt          DateTime         @updatedAt
 
@@ -177,6 +238,7 @@ model LearningProgress {
   @@index([userId])
   @@index([topicId])
   @@index([completionStatus])
+  @@index([userId, lastAccessedAt])
   @@map("learning_progress")
 }
 
@@ -185,49 +247,60 @@ model LearningProgress {
 // ============================================
 
 model AnatomicalStructure {
-  id                String              @id @default(cuid())
-  name              String
-  slug              String              @unique
-  scientificName    String?
-  commonName        String?
-  
-  systemId          String?
-  system            AnatomySystem?      @relation(fields: [systemId], references: [id], onDelete: SetNull)
-  
-  parentId          String?
-  parent            AnatomicalStructure? @relation("StructureHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
-  children          AnatomicalStructure[] @relation("StructureHierarchy")
-  
-  scaleLevel        ScaleLevel          @default(STRUCTURE)
-  
+  id             String  @id @default(cuid())
+  name           String
+  slug           String  @unique
+  scientificName String?
+  commonName     String?
+
+  // Localized display names, keyed by locale. `name`/`commonName` stay the
+  // canonical English record so existing content, slugs and API consumers are
+  // untouched; this column only adds translations:
+  //   { "am": { "name": "…", "commonName": "…" } }
+  localizedNames Json?
+
+  // Review state of the translated content per locale, so unreviewed drafts can
+  // be shown as such instead of being presented as verified medical content:
+  //   { "am": { "status": "DRAFT", "method": "ai-assisted" } }
+  translationReview Json?
+
+  systemId String?
+  system   AnatomySystem? @relation(fields: [systemId], references: [id], onDelete: SetNull)
+
+  parentId String?
+  parent   AnatomicalStructure?  @relation("StructureHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children AnatomicalStructure[] @relation("StructureHierarchy")
+
+  scaleLevel ScaleLevel @default(STRUCTURE)
+
   description       Json?
   function          Json?
   clinicalRelevance Json?
-  
-  defaultColor      String              @default("#808080")
-  opacity           Float               @default(1.0)
-  
-  isInteractive     Boolean             @default(true)
-  isSelectable      Boolean             @default(true)
-  hasLabels         Boolean             @default(true)
-  
-  contentStatus     ContentStatus       @default(DRAFT)
-  reviewedBy        String?
-  reviewedAt        DateTime?
-  publishedAt       DateTime?
-  scientificSource  String?
-  
-  sortOrder         Int                 @default(0)
-  isActive          Boolean             @default(true)
-  deletedAt         DateTime?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
 
-  structureAssets   StructureAsset[]
-  labels            Label[]
-  animations        Animation[]
-  topics            AnatomyTopic[]
-  cameraPresets     CameraPreset[]
+  defaultColor String @default("#808080")
+  opacity      Float  @default(1.0)
+
+  isInteractive Boolean @default(true)
+  isSelectable  Boolean @default(true)
+  hasLabels     Boolean @default(true)
+
+  contentStatus    ContentStatus @default(DRAFT)
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  publishedAt      DateTime?
+  scientificSource String?
+
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  structureAssets StructureAsset[]
+  labels          Label[]
+  animations      Animation[]
+  topics          AnatomyTopic[]
+  cameraPresets   CameraPreset[]
 
   @@index([systemId])
   @@index([scaleLevel])
@@ -239,74 +312,74 @@ model AnatomicalStructure {
 }
 
 model Asset3D {
-  id                String        @id @default(cuid())
-  name              String
-  slug              String        @unique
-  description       String?
-  
-  assetType         AssetType
-  fileFormat        String
-  mimeType          String
-  
+  id          String  @id @default(cuid())
+  name        String
+  slug        String  @unique
+  description String?
+
+  assetType  AssetType
+  fileFormat String
+  mimeType   String
+
   storagePath       String
-  storageProvider   String        @default("local")
+  storageProvider   String  @default("local")
   fileSize          Int
   fileSizeFormatted String?
-  
-  thumbnailUrl      String?
-  previewUrl        String?
-  
+
+  thumbnailUrl String?
+  previewUrl   String?
+
   polygonCount      Int?
   vertexCount       Int?
   textureResolution String?
-  hasAnimations     Boolean       @default(false)
-  animationCount    Int           @default(0)
-  
+  hasAnimations     Boolean @default(false)
+  animationCount    Int     @default(0)
+
   qualityLevel      QualityLevel
   targetPlatform    String[]
-  compressed        Boolean       @default(false)
+  compressed        Boolean      @default(false)
   compressionMethod String?
-  
-  anatomicalAccuracy Boolean      @default(true)
-  isSimplified      Boolean       @default(false)
+
+  anatomicalAccuracy Boolean @default(true)
+  isSimplified       Boolean @default(false)
   simplificationNote String?
-  scientificSource  String?
-  
-  version           String        @default("1.0.0")
-  isLatestVersion   Boolean       @default(true)
+  scientificSource   String?
+
+  version           String    @default("1.0.0")
+  isLatestVersion   Boolean   @default(true)
   previousVersionId String?
-  previousVersion   Asset3D?      @relation("AssetVersioning", fields: [previousVersionId], references: [id], onDelete: SetNull)
-  newerVersions     Asset3D[]     @relation("AssetVersioning")
-  
-  licenseType       String?
-  licenseUrl        String?
-  attribution       String?
-  author            String?
-  authorUrl         String?
-  createdDate       DateTime?
-  
-  contentStatus     ContentStatus @default(DRAFT)
-  reviewedBy        String?
-  reviewedAt        DateTime?
-  publishedAt       DateTime?
-  
-  downloadCount     Int           @default(0)
-  viewCount         Int           @default(0)
-  lastAccessedAt    DateTime?
-  
+  previousVersion   Asset3D?  @relation("AssetVersioning", fields: [previousVersionId], references: [id], onDelete: SetNull)
+  newerVersions     Asset3D[] @relation("AssetVersioning")
+
+  licenseType String?
+  licenseUrl  String?
+  attribution String?
+  author      String?
+  authorUrl   String?
+  createdDate DateTime?
+
+  contentStatus ContentStatus @default(DRAFT)
+  reviewedBy    String?
+  reviewedAt    DateTime?
+  publishedAt   DateTime?
+
+  downloadCount  Int       @default(0)
+  viewCount      Int       @default(0)
+  lastAccessedAt DateTime?
+
   // DEFERRED: knowledgeVector for semantic search (requires pgvector extension)
   // Will be added in Phase 3 when AI Tutor and semantic search are implemented
   // knowledgeVector   Unsupported("vector")?
-  
-  isActive          Boolean       @default(true)
-  deletedAt         DateTime?
-  createdAt         DateTime      @default(now())
-  updatedAt         DateTime      @updatedAt
 
-  structureAssets   StructureAsset[]
-  systemAssets      SystemAsset[]
-  topicAssets       TopicAsset[]
-  animationAssets   AnimationAsset[]
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  structureAssets StructureAsset[]
+  systemAssets    SystemAsset[]
+  topicAssets     TopicAsset[]
+  animationAssets AnimationAsset[]
 
   @@index([assetType])
   @@index([qualityLevel])
@@ -318,17 +391,17 @@ model Asset3D {
 }
 
 model StructureAsset {
-  id            String              @id @default(cuid())
-  structureId   String
-  structure     AnatomicalStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
-  assetId       String
-  asset         Asset3D             @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  
-  assetRole     String              @default("primary")
-  isDefault     Boolean             @default(false)
-  sortOrder     Int                 @default(0)
-  
-  createdAt     DateTime            @default(now())
+  id          String              @id @default(cuid())
+  structureId String
+  structure   AnatomicalStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  assetId     String
+  asset       Asset3D             @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  assetRole String  @default("primary")
+  isDefault Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
 
   @@unique([structureId, assetId])
   @@index([structureId])
@@ -337,17 +410,17 @@ model StructureAsset {
 }
 
 model SystemAsset {
-  id            String        @id @default(cuid())
-  systemId      String
-  system        AnatomySystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
-  assetId       String
-  asset         Asset3D       @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  
-  assetRole     String        @default("system_view")
-  isDefault     Boolean       @default(false)
-  sortOrder     Int           @default(0)
-  
-  createdAt     DateTime      @default(now())
+  id       String        @id @default(cuid())
+  systemId String
+  system   AnatomySystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  assetId  String
+  asset    Asset3D       @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  assetRole String  @default("system_view")
+  isDefault Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
 
   @@unique([systemId, assetId])
   @@index([systemId])
@@ -356,17 +429,17 @@ model SystemAsset {
 }
 
 model TopicAsset {
-  id            String        @id @default(cuid())
-  topicId       String
-  topic         AnatomyTopic  @relation(fields: [topicId], references: [id], onDelete: Cascade)
-  assetId       String
-  asset         Asset3D       @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  
-  assetRole     String        @default("educational")
-  caption       Json?
-  sortOrder     Int           @default(0)
-  
-  createdAt     DateTime      @default(now())
+  id      String       @id @default(cuid())
+  topicId String
+  topic   AnatomyTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+  assetId String
+  asset   Asset3D      @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  assetRole String @default("educational")
+  caption   Json?
+  sortOrder Int    @default(0)
+
+  createdAt DateTime @default(now())
 
   @@unique([topicId, assetId])
   @@index([topicId])
@@ -375,39 +448,39 @@ model TopicAsset {
 }
 
 model Animation {
-  id                String              @id @default(cuid())
-  name              String
-  slug              String              @unique
-  description       Json?
-  
-  animationType     AnimationType
-  duration          Float
-  fps               Int                 @default(60)
-  
-  autoPlay          Boolean             @default(false)
-  loop              Boolean             @default(true)
-  defaultSpeed      Float               @default(1.0)
-  
-  educationalNotes  Json?
-  keyFrameNotes     Json?
-  
-  structureId       String?
-  structure         AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: SetNull)
-  topicId           String?
-  topic             AnatomyTopic?       @relation(fields: [topicId], references: [id], onDelete: SetNull)
-  
-  contentStatus     ContentStatus       @default(DRAFT)
-  reviewedBy        String?
-  reviewedAt        DateTime?
-  publishedAt       DateTime?
-  scientificSource  String?
-  
-  isActive          Boolean             @default(true)
-  deletedAt         DateTime?
-  createdAt         DateTime            @default(now())
-  updatedAt         DateTime            @updatedAt
+  id          String @id @default(cuid())
+  name        String
+  slug        String @unique
+  description Json?
 
-  animationAssets   AnimationAsset[]
+  animationType AnimationType
+  duration      Float
+  fps           Int           @default(60)
+
+  autoPlay     Boolean @default(false)
+  loop         Boolean @default(true)
+  defaultSpeed Float   @default(1.0)
+
+  educationalNotes Json?
+  keyFrameNotes    Json?
+
+  structureId String?
+  structure   AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: SetNull)
+  topicId     String?
+  topic       AnatomyTopic?        @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  contentStatus    ContentStatus @default(DRAFT)
+  reviewedBy       String?
+  reviewedAt       DateTime?
+  publishedAt      DateTime?
+  scientificSource String?
+
+  isActive  Boolean   @default(true)
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  animationAssets AnimationAsset[]
 
   @@index([animationType])
   @@index([structureId])
@@ -419,15 +492,15 @@ model Animation {
 }
 
 model AnimationAsset {
-  id            String     @id @default(cuid())
-  animationId   String
-  animation     Animation  @relation(fields: [animationId], references: [id], onDelete: Cascade)
-  assetId       String
-  asset         Asset3D    @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  
-  isDefault     Boolean    @default(false)
-  
-  createdAt     DateTime   @default(now())
+  id          String    @id @default(cuid())
+  animationId String
+  animation   Animation @relation(fields: [animationId], references: [id], onDelete: Cascade)
+  assetId     String
+  asset       Asset3D   @relation(fields: [assetId], references: [id], onDelete: Cascade)
+
+  isDefault Boolean @default(false)
+
+  createdAt DateTime @default(now())
 
   @@unique([animationId, assetId])
   @@index([animationId])
@@ -436,26 +509,26 @@ model AnimationAsset {
 }
 
 model CameraPreset {
-  id              String              @id @default(cuid())
-  name            String
-  slug            String              @unique
-  description     Json?
-  
-  position        Json
-  target          Json
-  fov             Float               @default(75)
-  zoom            Float               @default(1.0)
-  
-  structureId     String?
-  structure       AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: Cascade)
-  systemId        String?
-  system          AnatomySystem?      @relation(fields: [systemId], references: [id], onDelete: Cascade)
-  
-  isDefault       Boolean             @default(false)
-  sortOrder       Int                 @default(0)
-  
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  id          String @id @default(cuid())
+  name        String
+  slug        String @unique
+  description Json?
+
+  position Json
+  target   Json
+  fov      Float @default(75)
+  zoom     Float @default(1.0)
+
+  structureId String?
+  structure   AnatomicalStructure? @relation(fields: [structureId], references: [id], onDelete: Cascade)
+  systemId    String?
+  system      AnatomySystem?       @relation(fields: [systemId], references: [id], onDelete: Cascade)
+
+  isDefault Boolean @default(false)
+  sortOrder Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([structureId])
   @@index([systemId])
@@ -464,52 +537,210 @@ model CameraPreset {
 }
 
 model Label {
-  id              String              @id @default(cuid())
-  
-  text            Json
-  description     Json?
-  
-  position        Json
-  anchorPoint     Json?
-  
-  fontSize        Int                 @default(14)
-  color           String              @default("#FFFFFF")
-  backgroundColor String              @default("#000000")
-  showLine        Boolean             @default(true)
-  
-  structureId     String
-  structure       AnatomicalStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
-  
-  assetVersionId  String?
-  assetVersion    String?
-  needsMigration  Boolean             @default(false)
-  
-  isActive        Boolean             @default(true)
-  createdAt       DateTime            @default(now())
-  updatedAt       DateTime            @updatedAt
+  id String @id @default(cuid())
+
+  text        Json
+  description Json?
+
+  position    Json
+  anchorPoint Json?
+
+  fontSize        Int     @default(14)
+  color           String  @default("#FFFFFF")
+  backgroundColor String  @default("#000000")
+  showLine        Boolean @default(true)
+
+  structureId String
+  structure   AnatomicalStructure @relation(fields: [structureId], references: [id], onDelete: Cascade)
+
+  assetVersionId String?
+  assetVersion   String?
+  needsMigration Boolean @default(false)
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([structureId])
   @@map("labels")
 }
 
 model ExplorationSession {
-  id                    String    @id @default(cuid())
-  userId                String
-  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  
-  startedAt             DateTime  @default(now())
-  endedAt               DateTime?
-  durationSeconds       Int?
-  
-  structuresViewed      String[]
-  scaleLevelsExplored   ScaleLevel[]
-  
-  totalInteractions     Int       @default(0)
-  animationsWatched     Int       @default(0)
-  
-  createdAt             DateTime  @default(now())
+  id     String @id @default(cuid())
+  userId String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  startedAt       DateTime  @default(now())
+  endedAt         DateTime?
+  durationSeconds Int?
+
+  structuresViewed    String[]
+  scaleLevelsExplored ScaleLevel[]
+
+  totalInteractions Int @default(0)
+  animationsWatched Int @default(0)
+
+  createdAt DateTime @default(now())
 
   @@index([userId])
   @@index([startedAt])
   @@map("exploration_sessions")
+}
+
+// ============================================
+// VIDEO LEARNING MODULE
+// ============================================
+
+model VideoLesson {
+  id   String @id @default(cuid())
+  slug String @unique
+
+  // Localized text maps: { "en": "...", "am": "...", "om": "...", "ar": "...", "fr": "...", "es": "..." }
+  title              Json
+  description        Json?
+  // Localized array of strings, e.g. { "en": ["Identify the chambers"], "am": [...] }
+  learningObjectives Json?
+  // [{ "language": "en", "label": "English", "url": "https://..." }]
+  captions           Json?
+
+  provider        VideoProvider @default(FILE)
+  videoUrl        String
+  providerVideoId String?
+  thumbnailUrl    String?
+  durationSeconds Int           @default(0)
+
+  // Provenance and rights metadata for imported third-party videos.
+  // sourceLicense stays UNVERIFIED until a human checks the source terms.
+  sourceChannel String?
+  sourceLicense String  @default("UNVERIFIED")
+  allowDownload Boolean @default(false)
+
+  difficulty DifficultyLevel @default(BEGINNER)
+  systemId   String
+  system     AnatomySystem   @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  topicId    String?
+  topic      AnatomyTopic?   @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  sortOrder     Int           @default(0)
+  contentStatus ContentStatus @default(DRAFT)
+  publishedAt   DateTime?
+  archivedAt    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  progress VideoLessonProgress[]
+
+  @@index([systemId])
+  @@index([topicId])
+  @@index([difficulty])
+  @@index([contentStatus])
+  @@index([archivedAt])
+  @@map("video_lessons")
+}
+
+/// One graded quiz submission. Attempts are append-only: a new row is created for
+/// every submission, so an earlier result is never overwritten.
+model QuizAttempt {
+  id            String @id @default(cuid())
+  userId        String
+  topicId       String
+  quizBlockId   String
+  attemptNumber Int
+  /// Submitted answers: `{ questionId: [optionId] }`.
+  answers       Json
+  /// Server-computed result; the client never supplies these numbers.
+  score          Int
+  maxScore       Int
+  percentage     Int
+  correctCount   Int
+  incorrectCount Int
+  createdAt      DateTime @default(now())
+
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic AnatomyTopic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId, quizBlockId, attemptNumber])
+  @@index([userId, createdAt])
+  @@index([topicId])
+  @@map("quiz_attempts")
+}
+
+/// A scoped reviewer permission.
+///
+/// A reviewer role alone grants no access: an active assignment must also cover
+/// the topic (or every topic when `topicId` is null) and, for translations, the
+/// exact locale. Scientific assignments never carry a locale.
+model ReviewAssignment {
+  id     String               @id @default(cuid())
+  userId String
+  kind   ReviewAssignmentKind
+  /// Required for TRANSLATION, forbidden for SCIENTIFIC.
+  locale String?
+  /// Null means the assignment covers every topic.
+  topicId String?
+
+  isActive    Boolean  @default(true)
+  assignedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  /// When the assignment was deactivated; null while active.
+  deactivatedAt DateTime?
+
+  user       User         @relation("ReviewAssignmentUser", fields: [userId], references: [id], onDelete: Cascade)
+  assignedBy User?        @relation("ReviewAssignmentCreator", fields: [assignedById], references: [id], onDelete: SetNull)
+  topic      AnatomyTopic? @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([userId, isActive])
+  @@index([kind, isActive])
+  @@index([topicId])
+  @@map("review_assignments")
+}
+
+/// Append-only audit record. The application exposes no update or delete path.
+/// `topicId` and `reviewId` are stored without a foreign key on purpose: history
+/// must survive deletion of the subject. `reason` is mandatory for overrides.
+model ReviewEvent {
+  id       String             @id @default(cuid())
+  actorId  String?
+  action   ReviewEventAction
+  topicId  String?
+  /// Review the action applies to; review rows arrive in a later stage.
+  reviewId String?
+  locale   String?
+  blockId  String?
+  reason   String?
+  metadata Json?
+
+  createdAt DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([action])
+  @@index([topicId])
+  @@index([createdAt])
+  @@map("review_events")
+}
+
+model VideoLessonProgress {
+  id       String @id @default(cuid())
+  userId   String
+  lessonId String
+
+  positionSeconds  Int              @default(0)
+  watchedSeconds   Int              @default(0)
+  completionStatus CompletionStatus @default(NOT_STARTED)
+  lastWatchedAt    DateTime         @default(now())
+  completedAt      DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user   User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  lesson VideoLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, lessonId])
+  @@index([userId])
+  @@index([lessonId])
+  @@map("video_lesson_progress")
 }

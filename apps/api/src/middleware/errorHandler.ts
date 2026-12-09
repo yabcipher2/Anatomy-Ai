@@ -7,7 +7,8 @@ export const errorHandler = (
   err: Error,
   req: Request,
   res: Response,
-  next: NextFunction
+  // Express identifies error middleware by its four parameters.
+  _next: NextFunction
 ): void => {
   logger.error('Error:', {
     message: err.message,
